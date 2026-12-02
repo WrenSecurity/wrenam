@@ -1,15 +1,15 @@
 package com.iplanet.jato.util;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.Base64;
-import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
-import java.util.zip.InflaterInputStream;
+
+import com.iplanet.jato.RequestManager;
+import javax.servlet.Servlet;
+import org.forgerock.openam.utils.IOUtils;
 
 /**
  * JATO monkey patched encoder.
@@ -50,8 +50,12 @@ public class Encoder {
     }
 
     public static Object deserialize(byte[] data, boolean compressed) throws IOException, ClassNotFoundException {
-        ByteArrayInputStream input = new ByteArrayInputStream(data);
-        return new ApplicationObjectInputStream(compressed ? new InflaterInputStream(input) : input).readObject();
+        return IOUtils.deserialise(data, compressed, getClassLoader());
+    }
+
+    private static ClassLoader getClassLoader() {
+        Servlet servlet = RequestManager.getHandlingServlet();
+        return servlet != null ? servlet.getClass().getClassLoader() : null;
     }
 
 }
