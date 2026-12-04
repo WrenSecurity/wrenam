@@ -477,10 +477,6 @@ public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
         initialize();
         getToken(tokenID);
         checkValuesSize(values);
-        if (debug.messageEnabled()) {
-            debug.message("SMSJAXRPCObjectImpl::validateServiceAttributes: " +
-                validatorClass + " Values: " + values);
-        }
         ServiceAttributeValidator validator;
         try {
             validator = Class.forName(validatorClass, false, SMSJAXRPCObjectImpl.class.getClassLoader())
@@ -490,6 +486,9 @@ public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
         } catch (ReflectiveOperationException | ClassCastException ex) {
             throw new SMSException("sms-validator_cannot_instantiate_class");
         }
+        // The values are not logged: they can contain passwords.
+        debug.message("SMSJAXRPCObjectImpl::validateServiceAttributes: {} on {} values",
+                validator.getClass().getName(), values == null ? 0 : values.size());
         return validator.validate(values);
     }
 
