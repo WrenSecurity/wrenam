@@ -28,6 +28,7 @@
 
 /**
  * Portions Copyrighted 2011-2016 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 package com.sun.identity.common.configuration;
 
@@ -147,13 +148,16 @@ public class ServerPropertyValidator implements ServiceAttributeValidator {
                     //we only want to run the specific one(s) of these required, hence ORing here
                     boolean valid = validateMap(key) || validateNumber(key, value) || validate(key, value);
                 } catch (UnknownPropertyNameException e) {
-                    debug.error("Invalid server property {}", key, e);
+                    debug.message("ServerPropertyValidator.validate: unknown server property {}", key);
                     unknownPropertyNames.add(key);
                 }
             }
         }
 
         if (!unknownPropertyNames.isEmpty()) {
+            // Logged once: the caller decides how many properties a request contains.
+            debug.warning("ServerPropertyValidator.validate: {} unknown server properties",
+                    unknownPropertyNames.size());
             throw new UnknownPropertyNameException("unknown.properties",
                     new String[]{ StringUtils.join(unknownPropertyNames, ", ") });
         }
