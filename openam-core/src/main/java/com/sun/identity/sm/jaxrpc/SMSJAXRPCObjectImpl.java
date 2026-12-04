@@ -25,7 +25,7 @@
  * $Id: SMSJAXRPCObjectImpl.java,v 1.22 2009/10/28 04:24:27 hengming Exp $
  *
  * Portions Copyrighted 2010-2016 ForgeRock AS.
- * Portions Copyrighted 2023 Wren Security
+ * Portions Copyrighted 2023-2026 Wren Security
  */
 
 package com.sun.identity.sm.jaxrpc;
@@ -450,36 +450,35 @@ public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
     /**
      * Validates service configuration attributes.
      *
-     * @param token Single Sign On token.
-     * @param validatorClass validator class name.
+     * @param tokenID Single Sign On token ID.
+     * @param validatorClass Name of a class that implements {@link ServiceAttributeValidator}.
      * @param values Values to be validated.
-     * @return <code>true</code> of values are valid.
-     * @throws SMSException if value is not valid.
-     * @throws SSOException if single sign on token is in valid.
+     * @return <code>true</code> if values are valid.
+     * @throws SMSException if the validator class cannot be found or instantiated, or is not a validator.
+     * @throws SSOException if single sign on token is not valid.
      * @throws RemoteException if remote method cannot be invoked.
      */
     public boolean validateServiceAttributes(
-        String token,
+        String tokenID,
         String validatorClass,
         Set values
     ) throws SMSException, SSOException, RemoteException {
         initialize();
+        getToken(tokenID);
         if (debug.messageEnabled()) {
             debug.message("SMSJAXRPCObjectImpl::validateServiceAttributes: " +
                 validatorClass + " Values: " + values);
         }
+        ServiceAttributeValidator validator;
         try {
-            Class clazz = Class.forName(validatorClass);
-            ServiceAttributeValidator v = (ServiceAttributeValidator) clazz.newInstance();
-            return v.validate(values);
-        } catch (InstantiationException ex) {
-            throw new SMSException("sms-validator_cannot_instantiate_class");
-        } catch (IllegalAccessException ex) {
-            throw new SMSException("sms-validator_cannot_instantiate_class");
-        } catch (ClassNotFoundException ex) {
+            validator = Class.forName(validatorClass, false, SMSJAXRPCObjectImpl.class.getClassLoader())
+                    .asSubclass(ServiceAttributeValidator.class)
+                    .getDeclaredConstructor()
+                    .newInstance();
+        } catch (ReflectiveOperationException | ClassCastException ex) {
             throw new SMSException("sms-validator_cannot_instantiate_class");
         }
-
+        return validator.validate(values);
     }
 
     // Implementation to receive requests from clients
