@@ -28,11 +28,10 @@
 
 /*
  * Portions Copyrighted [2010] [ForgeRock AS]
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.authentication.server;
-
-import java.security.Principal;
 
 import javax.security.auth.Subject;
 import javax.security.auth.callback.Callback;
@@ -110,7 +109,6 @@ public class AuthXMLRequest {
     private AuthContext.IndexType indexType=null;
     private String indexName=null;
     private String locale=null;
-    private Principal principal;
     private char[] password;
     private Callback[] submittedCallbacks;
     private Subject subject;
@@ -274,23 +272,6 @@ public class AuthXMLRequest {
     }
 
     /**
-     * sets the principal for the class
-     * @param className will have the principal.
-     * @param principalValue will be set for the class.
-     */
-    public void setPrincipal(String className,String principalValue) {
-        try {
-            Class clName = Class.forName(className);
-            principal = (Principal) clName.newInstance();
-        } catch (ClassNotFoundException ce) {
-            //debug.error("Error creating class instance " , e); 
-        } catch (IllegalAccessException ia) {
-        } catch (InstantiationException ie) {
-        } catch (Exception e) {
-        }
-    }
-  
-    /**
      * Sets the password.
      *
      * @param password Password.
@@ -444,15 +425,6 @@ public class AuthXMLRequest {
      */
     public String getIndexName() {
         return indexName;
-    }
-
-    /**
-     * Returns the principal.
-     *
-     * @return the principal.
-     */
-    public Principal getPrincipal() {
-        return principal;
     }
 
     /**
