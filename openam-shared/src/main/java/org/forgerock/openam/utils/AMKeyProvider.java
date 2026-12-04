@@ -16,6 +16,7 @@
 
 /*
  * Portions Copyrighted 2013-2016 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package org.forgerock.openam.utils;
@@ -210,8 +211,9 @@ public class AMKeyProvider implements KeyProvider {
                         + "unable to establish Mapping Public Keys to Certificates!");
                 return;
             }
-            FileInputStream fis = new FileInputStream(keystoreFile);
-            ks.load(fis, keystorePass.toCharArray());
+            try (FileInputStream fis = new FileInputStream(keystoreFile)) {
+                ks.load(fis, keystorePass.toCharArray());
+            }
             // create publickey to Certificate mapping
             for (Enumeration e = ks.aliases(); e.hasMoreElements();) {
                 String alias = (String) e.nextElement();
