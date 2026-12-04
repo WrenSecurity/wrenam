@@ -42,6 +42,7 @@ import com.iplanet.services.naming.WebtopNaming;
 import com.iplanet.sso.SSOException;
 import com.iplanet.sso.SSOToken;
 import com.iplanet.sso.SSOTokenManager;
+import com.iplanet.ums.IUMSConstants;
 import com.sun.identity.common.CaseInsensitiveHashMap;
 import com.sun.identity.jaxrpc.JAXRPCUtil;
 import com.sun.identity.session.util.SessionUtils;
@@ -79,6 +80,15 @@ import java.util.Set;
 public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
 
     static Debug debug = Debug.getInstance("amSMSServerImpl");
+
+    /**
+     * Maximum length of one value in a {@link #validateServiceAttributes} request, well above the
+     * length of real attribute values and low enough to keep validation of a value cheap.
+     */
+    static final int MAX_VALUE_LENGTH = 2048;
+
+    /** Maximum total length of the values in one {@link #validateServiceAttributes} request. */
+    static final int MAX_TOTAL_LENGTH = 64 * 1024;
 
     static Map<String, URL> notificationURLs = new HashMap<String, URL>();
 
@@ -454,7 +464,8 @@ public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
      * @param validatorClass Name of a class that implements {@link ServiceAttributeValidator}.
      * @param values Values to be validated.
      * @return <code>true</code> if values are valid.
-     * @throws SMSException if the validator class cannot be found or instantiated, or is not a validator.
+     * @throws SMSException if the values are too large, or the validator class cannot be found or
+     *         instantiated, or is not a validator.
      * @throws SSOException if single sign on token is not valid.
      * @throws RemoteException if remote method cannot be invoked.
      */
@@ -465,6 +476,7 @@ public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
     ) throws SMSException, SSOException, RemoteException {
         initialize();
         getToken(tokenID);
+        checkValuesSize(values);
         if (debug.messageEnabled()) {
             debug.message("SMSJAXRPCObjectImpl::validateServiceAttributes: " +
                 validatorClass + " Values: " + values);
@@ -479,6 +491,34 @@ public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
             throw new SMSException("sms-validator_cannot_instantiate_class");
         }
         return validator.validate(values);
+    }
+
+    /**
+     * Rejects values that are too large to validate.
+     *
+     * <p>Any authenticated caller can run the validators on values of its
+     * choice, and some JDK operations they rely on, such as {@code String.toLowerCase}
+     * on characters whose lower case is longer, take time quadratic in the
+     * length of a value. The limits keep the cost of a request small for every
+     * validator.</p>
+     *
+     * @param values Values to be validated.
+     * @throws SMSException if the values exceed {@link #MAX_VALUE_LENGTH} or {@link #MAX_TOTAL_LENGTH}.
+     */
+    private static void checkValuesSize(Set<String> values) throws SMSException {
+        if (values == null) {
+            return;
+        }
+        long totalLength = 0;
+        for (String value : values) {
+            int length = value == null ? 0 : value.length();
+            totalLength += length;
+            if (length > MAX_VALUE_LENGTH || totalLength > MAX_TOTAL_LENGTH) {
+                debug.warning("SMSJAXRPCObjectImpl::validateServiceAttributes: "
+                        + "rejected {} values exceeding the size limits", values.size());
+                throw new SMSException(IUMSConstants.UMS_BUNDLE_NAME, "sms-validator_values_exceed_limit", null);
+            }
+        }
     }
 
     // Implementation to receive requests from clients
