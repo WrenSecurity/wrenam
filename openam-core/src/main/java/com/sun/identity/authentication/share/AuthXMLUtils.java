@@ -25,6 +25,7 @@
  * $Id: AuthXMLUtils.java,v 1.10 2009/06/19 20:39:09 qcheng Exp $
  *
  * Portions Copyrighted 2010-2015 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.authentication.share;
@@ -1547,8 +1548,11 @@ public class AuthXMLUtils {
             
             if (callback == null) {
                 if ((className != null) && (className.length() != 0)) {
-                    Class xmlClass = Class.forName(className);
-                    callback = (DSAMECallbackInterface) xmlClass.newInstance();
+                    // The class name is untrusted: check the type before any code of the class runs.
+                    Class<? extends DSAMECallbackInterface> callbackClass = Class
+                            .forName(className, false, AuthXMLUtils.class.getClassLoader())
+                            .asSubclass(DSAMECallbackInterface.class);
+                    callback = callbackClass.getDeclaredConstructor().newInstance();
                 }
             }
             
