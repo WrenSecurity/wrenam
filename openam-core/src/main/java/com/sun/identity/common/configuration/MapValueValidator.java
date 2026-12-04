@@ -28,6 +28,7 @@
 
 /**
  * Portions Copyrighted 2011-2016 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 package com.sun.identity.common.configuration;
 
@@ -69,20 +70,27 @@ import org.forgerock.openam.utils.CollectionUtils;
 public class MapValueValidator implements ServiceAttributeValidator {
 
     /**
-     *  1)  [[\\S]&&[^\\[]&&[^\\]]]+   means at least one non-whitespace 
+     *  1)  [[\\S]&&[^\\[]&&[^\\]]]++  means at least one non-whitespace
      *                                 character except not a [ or ]
      *  
-     *  2)  [[^\\[]&&[^\\]]]*          means zero or more of anything 
+     *  2)  [[^\\[]&&[^\\]]]*+         means zero or more of anything
      *                                 except not a [ or ] 
      *
      *  1 & 2 are combined to match values that have a key
      *
      *  3)  \\s*\\[\\s*\\]\\s*=\\s*    means the case of []=  which is used for 
      *                                 many default map values
+     *
+     *  1 & 2 are possessive (++ and *+): they do not give back what they matched.
+     *  Every character 1 matches, 2 matches as well, so with backtracking a key
+     *  that is not closed by ] was tried with every split between 1 and 2, which
+     *  takes time quadratic in its length. Neither 1 nor 2 matches a bracket, so
+     *  giving characters back could never lead to a match, and making them
+     *  possessive does not change which values match.
      */
     
     //also used by GlobalMapValueValidator so package scoped
-    static final String KEY_WITH_NO_BRACKETS = "(\\s*\\[\\s*[[\\S]&&[^\\[]&&[^\\]]]+[[^\\[]&&[^\\]]]*\\s*\\]\\s*=.*)";
+    static final String KEY_WITH_NO_BRACKETS = "(\\s*\\[\\s*[[\\S]&&[^\\[]&&[^\\]]]++[[^\\[]&&[^\\]]]*+\\s*\\]\\s*=.*)";
     //also used by GlobalMapValueValidator  so package scoped
     static final String DEFAULT_NO_KEY_JUST_BRACKETS = "(\\s*\\[\\s*\\]\\s*=\\s*)";
      

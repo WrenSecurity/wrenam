@@ -28,6 +28,7 @@
 
 /**
  * Portions Copyright 2016 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.policy;
@@ -99,31 +100,12 @@ public class ResourceComparatorValidator implements ServiceAttributeValidator {
                             return false;
                         }
                         if (!wildcardPattern.contains(oneLevelPattern) && !oneLevelPattern.contains(wildcardPattern)) {
-                            boolean overlap = false;
                             if (debug.messageEnabled()) {
                                 debug.message("ResourceComparatorValidator.validate():about to do overlap check");
                             }
                             // find if the wildcard and one level wildcard patterns overlap
-                            int oneLevelWildLength = oneLevelPattern.length();
-                            int wildcardLength = wildcardPattern.length();
-                            char[] wildcard = wildcardPattern.toCharArray();
-                            char[] oneWildcard = oneLevelPattern.toCharArray();
-                            for (int i = 0; i < wildcardPattern.length(); i++) {
-                                for (int j = 0; j < oneLevelPattern.length(); j++) {
-                                    if (wildcard[i] == oneWildcard[j]) {
-                                        String remString1 = String.valueOf(wildcard, i, wildcardLength - i);
-                                        String remString2 = String.valueOf(oneWildcard, j, oneLevelWildLength - j);
-                                        if (oneLevelPattern.startsWith(remString1) ||
-                                                wildcardPattern.startsWith(remString2)) {
-                                            overlap = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                                if (overlap) {
-                                    break;
-                                }
-                            }
+                            boolean overlap = overlaps(wildcardPattern, oneLevelPattern)
+                                    || overlaps(oneLevelPattern, wildcardPattern);
                             if (overlap) {
                                 debug.error("ResourceComparatorValidator.validate():Wildcard and one level "
                                         + "wildcard pattern cannot be overlapping");
@@ -135,5 +117,17 @@ public class ResourceComparatorValidator implements ServiceAttributeValidator {
             } // while
         } // if values not empty
         return true;
+    }
+
+    /**
+     * Returns whether the end of {@code first} overlaps the start of {@code second}.
+     */
+    private static boolean overlaps(String first, String second) {
+        for (int length = 1; length <= Math.min(first.length(), second.length()); length++) {
+            if (first.regionMatches(first.length() - length, second, 0, length)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
