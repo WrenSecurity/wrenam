@@ -12,6 +12,7 @@
  * information: "Portions copyright [year] [name of copyright owner]".
  *
  * Copyright 2014 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.common.configuration;
@@ -47,9 +48,9 @@ public class MapValueParser {
 
     /**
      * Please refer to KEY_WITH_NO_BRACKETS in MapValueValidator, where all the heavy lifting has
-     * already been done.
+     * already been done, including the possessive quantifiers that keep the matching time linear.
      */
-    private static final String regExp = "\\s*\\[\\s*([[\\S]&&[^\\[]&&[^\\]]]+[[^\\[]&&[^\\]]]*)\\s*\\]\\s*=(.*)";
+    private static final String regExp = "\\s*\\[\\s*([[\\S]&&[^\\[]&&[^\\]]]++[[^\\[]&&[^\\]]]*+)\\s*\\]\\s*=(.*)";
 
     private static final Pattern pattern = Pattern.compile(regExp);
 
