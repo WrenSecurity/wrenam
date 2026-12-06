@@ -25,7 +25,7 @@
  * $Id: SMSJAXRPCObjectImpl.java,v 1.22 2009/10/28 04:24:27 hengming Exp $
  *
  * Portions Copyrighted 2010-2016 ForgeRock AS.
- * Portions Copyrighted 2023 Wren Security
+ * Portions Copyrighted 2023-2026 Wren Security
  */
 
 package com.sun.identity.sm.jaxrpc;
@@ -72,9 +72,11 @@ import java.util.Calendar;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
 
@@ -346,7 +348,7 @@ public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
         if (debug.messageEnabled()) {
             debug.message("SMSJAXRPCObjectImpl::search dn: " + startDN + " filter: " + filter);
         }
-        return (SMSEntry.search(token, startDN, filter, 0, 0, false, false));
+        return filterReadable(token, SMSEntry.search(token, startDN, filter, 0, 0, false, false));
     }
 
     /**
@@ -364,7 +366,7 @@ public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
             debug.message("SMSJAXRPCObjectImpl::search dn: " + startDN
                     + " filter: " + filter);
         }
-        return (SMSEntry.search(token, startDN, filter,
+        return filterReadable(token, SMSEntry.search(token, startDN, filter,
             numOfEntries, timeLimit, sortResults, ascendingOrder));
     }
 
@@ -391,6 +393,9 @@ public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
 
         while (i.hasNext()) {
             SMSDataEntry e = (SMSDataEntry)i.next();
+            if (!SMSEntry.hasReadPermission(token, e.getDN())) {
+                continue;
+            }
             try {
                 result.add(e.toJSONString());
             } catch (JSONException ex) {
@@ -725,6 +730,15 @@ public class SMSJAXRPCObjectImpl implements SMSObjectIF, SMSObjectListener {
                     "sms-JAXRPC-cannot-copy-fromModStringToModItem"));
         }
         return (answer);
+    }
+
+    /**
+     * Returns the entries the caller may read.
+     */
+    private static Set<String> filterReadable(SSOToken token, Set<String> dns) {
+        return dns.stream()
+                .filter(dn -> SMSEntry.hasReadPermission(token, dn))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     /**
