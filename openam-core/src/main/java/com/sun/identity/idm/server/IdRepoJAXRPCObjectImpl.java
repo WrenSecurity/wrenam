@@ -25,6 +25,7 @@
  * $Id: IdRepoJAXRPCObjectImpl.java,v 1.13 2010/01/06 01:58:27 veiming Exp $
  *
  * Portions Copyrighted 2011-2016 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.idm.server;
@@ -470,6 +471,7 @@ public abstract class IdRepoJAXRPCObjectImpl implements DirectoryManagerIF {
         throws RemoteException, IdRepoException, SSOException {
         SSOToken stoken = getSSOToken(token);
         IdType idtype = IdUtils.getType(type);
+        checkReadPermission(stoken, amOrgName, idtype, name);
         Set opSet = idServices.getFullyQualifiedNames(stoken, idtype,
                 name, amOrgName);
         Set resSet = null;
@@ -814,6 +816,7 @@ public abstract class IdRepoJAXRPCObjectImpl implements DirectoryManagerIF {
      ) throws RemoteException, IdRepoException, SSOException {
          SSOToken ssoToken = getSSOToken(token);
          IdType idtype = IdUtils.getType(type);
+         checkReadPermission(ssoToken, amOrgName, idtype, null);
          IdSearchResults result = idServices.getSpecialIdentities(
              ssoToken, idtype, amOrgName);
          return IdSearchResultsToMap(result);
@@ -977,6 +980,15 @@ public abstract class IdRepoJAXRPCObjectImpl implements DirectoryManagerIF {
             new Integer(res.getErrorCode()));
         answer.put(IdRemoteServicesImpl.AMSR_ATTRS, attrMaps);
         return (answer);
+    }
+
+    /**
+     * Checks that the caller may read the identity, or search identities of the type if {@code name} is
+     * {@code null}. {@link IdServices} does not check this, because local callers rely on unchecked access.
+     */
+    private void checkReadPermission(SSOToken token, String amOrgName, IdType type, String name)
+            throws IdRepoException, SSOException {
+        IdServicesImpl.checkPermission(token, amOrgName, name, null, IdOperation.READ, type);
     }
 
     /**
