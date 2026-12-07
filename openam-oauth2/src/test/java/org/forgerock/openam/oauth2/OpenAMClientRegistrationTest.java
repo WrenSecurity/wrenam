@@ -32,6 +32,7 @@ import static org.mockito.Mockito.when;
 
 import java.lang.annotation.Annotation;
 import java.net.URI;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.math.BigInteger;
 import java.security.Key;
@@ -53,15 +54,16 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.forgerock.guice.core.GuiceModuleLoader;
 import org.forgerock.guice.core.InjectorConfiguration;
-import org.forgerock.jaspi.modules.openid.resolvers.service.OpenIdResolverService;
 import org.forgerock.json.jose.builders.JwtBuilderFactory;
 import org.forgerock.json.jose.jwe.JweAlgorithm;
+import org.forgerock.json.jose.jwk.store.JwksStoreService;
 import org.forgerock.json.jose.jws.JwsAlgorithm;
 import org.forgerock.json.jose.jws.SigningManager;
 import org.forgerock.json.jose.jws.handlers.SigningHandler;
 import org.forgerock.oauth2.core.OAuth2Jwt;
 import org.forgerock.oauth2.core.OAuth2ProviderSettings;
 import org.forgerock.openidconnect.Client;
+import org.forgerock.util.SimpleHTTPClient;
 import org.forgerock.oauth2.core.PEMDecoder;
 import org.forgerock.oauth2.core.exceptions.ClientAuthenticationFailureFactory;
 import org.mockito.Mock;
@@ -88,7 +90,8 @@ public class OpenAMClientRegistrationTest extends AbstractMockBasedTest {
     private AMIdentity amIdentity;
     private OpenAMClientRegistration clientRegistration;
     @Mock
-    private OpenIdResolverService resolver;
+    private SimpleHTTPClient httpClient;
+    private JwksStoreService jwksStoreService;
     @Mock
     private OAuth2ProviderSettings providerSettings;
 
@@ -124,8 +127,9 @@ public class OpenAMClientRegistrationTest extends AbstractMockBasedTest {
     @BeforeMethod
     public void setup() throws Exception {
         ClientAuthenticationFailureFactory failureFactory = mock(ClientAuthenticationFailureFactory.class);
-        clientRegistration = new OpenAMClientRegistration(amIdentity, new PEMDecoder(), resolver, providerSettings,
-                failureFactory);
+        jwksStoreService = new JwksStoreService(httpClient);
+        clientRegistration = new OpenAMClientRegistration(amIdentity, new PEMDecoder(), jwksStoreService,
+                providerSettings, failureFactory);
     }
 
     @Test
@@ -375,11 +379,76 @@ public class OpenAMClientRegistrationTest extends AbstractMockBasedTest {
         assertThat(clientRegistration.verifyClientAssertion(assertion)).isFalse();
     }
 
-    private void setUpPrivateKeyJwtClient(String idTokenSigningAlgorithm) throws Exception {
-        RSAPublicKey publicKey = (RSAPublicKey) clientKeyPair.getPublic();
-        String jwks = "{\"keys\":[{\"kty\":\"RSA\",\"kid\":\"client-key\",\"n\":\""
+    @Test
+    public void shouldVerifyClientAssertionByJwksUri() throws Exception {
+        setUpJwksUriClient(amIdentity, CLIENT_ID, "https://client.example.com/jwks", clientKeyPair);
+
+        OAuth2Jwt assertion = clientAssertion(CLIENT_ID, JwsAlgorithm.RS256,
+                new SigningManager().newRsaSigningHandler(clientKeyPair.getPrivate()));
+
+        assertThat(clientRegistration.verifyClientAssertion(assertion)).isTrue();
+    }
+
+    @Test
+    public void shouldNotVerifyClientAssertionByKeysOfAnotherClient() throws Exception {
+        // An assertion of another client with the same issuer loads the key set of that client first
+        KeyPair otherKeyPair = generateRsaKeyPair();
+        AMIdentity otherIdentity = mock(AMIdentity.class);
+        setUpJwksUriClient(otherIdentity, "other", "https://other.example.com/jwks", otherKeyPair);
+        OpenAMClientRegistration otherRegistration = new OpenAMClientRegistration(otherIdentity, new PEMDecoder(),
+                jwksStoreService, providerSettings, mock(ClientAuthenticationFailureFactory.class));
+        SigningHandler otherSigningHandler = new SigningManager().newRsaSigningHandler(otherKeyPair.getPrivate());
+        assertThat(otherRegistration.verifyClientAssertion(
+                clientAssertion(CLIENT_ID, JwsAlgorithm.RS256, otherSigningHandler))).isTrue();
+
+        setUpJwksUriClient(amIdentity, CLIENT_ID, "https://client.example.com/jwks", clientKeyPair);
+
+        assertThat(clientRegistration.verifyClientAssertion(
+                clientAssertion(CLIENT_ID, JwsAlgorithm.RS256, otherSigningHandler))).isFalse();
+    }
+
+    @Test
+    public void shouldNotShareKeySetsOfJwksUrisThatDifferInCase() throws Exception {
+        KeyPair otherKeyPair = generateRsaKeyPair();
+        AMIdentity otherIdentity = mock(AMIdentity.class);
+        setUpJwksUriClient(otherIdentity, "other", "https://keys.example.com/Client", otherKeyPair);
+        OpenAMClientRegistration otherRegistration = new OpenAMClientRegistration(otherIdentity, new PEMDecoder(),
+                jwksStoreService, providerSettings, mock(ClientAuthenticationFailureFactory.class));
+        SigningHandler otherSigningHandler = new SigningManager().newRsaSigningHandler(otherKeyPair.getPrivate());
+        assertThat(otherRegistration.verifyClientAssertion(
+                clientAssertion("other", JwsAlgorithm.RS256, otherSigningHandler))).isTrue();
+
+        setUpJwksUriClient(amIdentity, CLIENT_ID, "https://keys.example.com/client", clientKeyPair);
+
+        assertThat(clientRegistration.verifyClientAssertion(
+                clientAssertion(CLIENT_ID, JwsAlgorithm.RS256, otherSigningHandler))).isFalse();
+        assertThat(clientRegistration.verifyClientAssertion(clientAssertion(CLIENT_ID, JwsAlgorithm.RS256,
+                new SigningManager().newRsaSigningHandler(clientKeyPair.getPrivate())))).isTrue();
+    }
+
+    private void setUpJwksUriClient(AMIdentity identity, String clientId, String jwksUri, KeyPair keyPair)
+            throws Exception {
+        given(identity.getName()).willReturn(clientId);
+        given(identity.getAttribute(OAuth2Constants.OAuth2Client.PUBLIC_KEY_SELECTOR))
+                .willReturn(singleton(Client.PublicKeySelector.JWKS_URI.getType()));
+        given(identity.getAttribute(OAuth2Constants.OAuth2Client.JWKS_URI)).willReturn(singleton(jwksUri));
+        given(httpClient.get(new URL(jwksUri))).willReturn(jwks((RSAPublicKey) keyPair.getPublic()));
+    }
+
+    private static KeyPair generateRsaKeyPair() throws Exception {
+        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
+        keyPairGenerator.initialize(2048);
+        return keyPairGenerator.generateKeyPair();
+    }
+
+    private static String jwks(RSAPublicKey publicKey) {
+        return "{\"keys\":[{\"kty\":\"RSA\",\"kid\":\"client-key\",\"n\":\""
                 + base64Url(publicKey.getModulus()) + "\",\"e\":\"" + base64Url(publicKey.getPublicExponent())
                 + "\"}]}";
+    }
+
+    private void setUpPrivateKeyJwtClient(String idTokenSigningAlgorithm) throws Exception {
+        String jwks = jwks((RSAPublicKey) clientKeyPair.getPublic());
         given(amIdentity.getName()).willReturn(CLIENT_ID);
         setUpAgentWithAttribute(OAuth2Constants.OAuth2Client.USERPASSWORD, CLIENT_SECRET);
         setUpAgentWithAttribute(OAuth2Constants.OAuth2Client.IDTOKEN_SIGNED_RESPONSE_ALG, idTokenSigningAlgorithm);
@@ -389,12 +458,16 @@ public class OpenAMClientRegistrationTest extends AbstractMockBasedTest {
     }
 
     private OAuth2Jwt clientAssertion(JwsAlgorithm algorithm, SigningHandler signingHandler) {
+        return clientAssertion(CLIENT_ID, algorithm, signingHandler);
+    }
+
+    private OAuth2Jwt clientAssertion(String clientId, JwsAlgorithm algorithm, SigningHandler signingHandler) {
         long now = System.currentTimeMillis();
         String jwt = new JwtBuilderFactory().jws(signingHandler)
                 .headers().alg(algorithm).kid("client-key").done()
                 .claims(new JwtBuilderFactory().claims()
-                        .iss(CLIENT_ID)
-                        .sub(CLIENT_ID)
+                        .iss(clientId)
+                        .sub(clientId)
                         .aud(Collections.singletonList(TOKEN_ENDPOINT))
                         .iat(new Date(now))
                         .exp(new Date(now + 60_000))
