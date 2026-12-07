@@ -12,6 +12,7 @@
  * information: "Portions copyright [year] [name of copyright owner]".
  *
  * Copyright 2016 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 package org.forgerock.openam.oauth2;
 
@@ -26,7 +27,7 @@ import java.security.PrivilegedAction;
 import java.util.Collections;
 import java.util.HashSet;
 
-import org.forgerock.jaspi.modules.openid.resolvers.service.OpenIdResolverServiceImpl;
+import org.forgerock.json.jose.jwk.store.JwksStoreService;
 import org.forgerock.oauth2.core.OAuth2ProviderSettingsFactory;
 import org.forgerock.oauth2.core.OAuth2Request;
 import org.forgerock.oauth2.core.PEMDecoder;
@@ -76,7 +77,7 @@ public class OpenAMClientRegistrationStoreTest {
         store = new OpenAMClientRegistrationStore(
                 realmNormaliser,
                 new PEMDecoder(),
-                new OpenIdResolverServiceImpl(TIMEOUT, TIMEOUT),
+                new JwksStoreService(TIMEOUT, TIMEOUT),
                 mock(OAuth2ProviderSettingsFactory.class),
                 new OpenAMClientAuthenticationFailureFactory(realmNormaliser),
                 identityRepositoryFactory,
