@@ -29,7 +29,6 @@ import jakarta.inject.Singleton;
 
 import org.forgerock.i18n.LocalizedIllegalArgumentException;
 import org.forgerock.json.jose.jwk.store.JwksStoreService;
-import org.forgerock.oauth2.core.ClientRegistration;
 import org.forgerock.oauth2.core.OAuth2ProviderSettings;
 import org.forgerock.oauth2.core.OAuth2ProviderSettingsFactory;
 import org.forgerock.oauth2.core.OAuth2Request;
@@ -105,9 +104,10 @@ public class OpenAMClientRegistrationStore implements OpenIdConnectClientRegistr
         OpenIdConnectClientRegistration clientRegistration =
                 (OpenIdConnectClientRegistration) request.getClientRegistration();
 
-        return (clientRegistration != null)
+        // The registration stored on the request can be of another client than clientId
+        return (clientRegistration != null && clientRegistration.getClientId().equals(clientId))
                 ? clientRegistration
-                : getClientRegistration(clientId, request.<String>getParameter(OAuth2Constants.Custom.REALM), request);
+                : getClientRegistration(clientId, request.getParameter(OAuth2Constants.Custom.REALM), request);
     }
 
     /**

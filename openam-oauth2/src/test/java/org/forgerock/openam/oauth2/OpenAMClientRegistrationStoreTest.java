@@ -118,6 +118,19 @@ public class OpenAMClientRegistrationStoreTest {
     }
 
     @Test
+    public void getWithOauth2RequestReturnsRegistrationOfRequestOnlyForItsClientId()
+            throws NotFoundException, InvalidClientException, IdRepoException, SSOException {
+        setUpAgent(AgentConfiguration.AGENT_TYPE_OAUTH2, true);
+        OAuth2Request request = createRequest();
+        OpenIdConnectClientRegistration requestRegistration = mock(OpenIdConnectClientRegistration.class);
+        given(requestRegistration.getClientId()).willReturn("other");
+        given(request.getClientRegistration()).willReturn(requestRegistration);
+
+        assertThat(store.get("other", request)).isSameAs(requestRegistration);
+        assertThat(store.get(AGENT_NAME, request)).isInstanceOf(OpenAMClientRegistration.class);
+    }
+
+    @Test
     public void getReturnsAgentRegistrationIfJ2eeAgent()
             throws NotFoundException, InvalidClientException, IdRepoException, SSOException {
         setUpAgent(AgentConfiguration.AGENT_TYPE_J2EE, true);
