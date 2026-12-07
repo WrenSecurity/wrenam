@@ -12,12 +12,14 @@
  * information: "Portions copyright [year] [name of copyright owner]".
  *
  * Copyright 2016 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 package org.forgerock.openam.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -30,7 +32,9 @@ import java.util.Set;
 
 import org.forgerock.openam.dpro.session.NoOpTokenRestriction;
 import org.forgerock.openam.identity.idm.AMIdentityRepositoryFactory;
+import org.mockito.ArgumentCaptor;
 import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import com.iplanet.dpro.session.DNOrIPAddressListTokenRestriction;
@@ -189,6 +193,86 @@ public class TokenRestrictionResolverTest {
                 UNIQUE_SSO_TOKEN_COOKIE);
     }
 
+    @Test(expectedExceptions = SSOException.class)
+    public void getTokenRestrictionThrowsExceptionWhenNoAgentsIfNotUniqueSSOTokenCookie() throws Exception {
+        setUpIdentityRepositoryWithNoAgents();
+
+        tokenRestrictionResolver.resolve(
+                PROVIDER_ID + "?Realm=" + REALM,
+                GOTO_URL,
+                adminToken,
+                NOT_UNIQUE_SSO_TOKEN_COOKIE);
+    }
+
+    @DataProvider
+    private Object[][] gotoUrlsNotMatchingAgent() {
+        return new Object[][] {
+                {"https://go.to.url"},
+                {"http://go.another.url"},
+                {"http://go.to.url:788"},
+                // java.net.URL reads the host after '@', a browser reads a backslash as the end of the host
+                {"http://go.another.url\\@go.to.url/"},
+                {"http://user@go.to.url/"},
+                {"/relative"},
+                {"ftp://go.to.url/"},
+        };
+    }
+
+    @Test(dataProvider = "gotoUrlsNotMatchingAgent", expectedExceptions = SSOException.class)
+    public void getTokenRestrictionThrowsExceptionIfGotoUrlDoesNotMatchAgentIfNotUniqueSSOTokenCookie(String gotoUrl)
+            throws Exception {
+        HashMap<String, Set<String>> attributes = new HashMap<>();
+        attributes.put(LDAP_STATUS_ATTR_NAME, new HashSet<>(Collections.singletonList("Active")));
+        attributes.put(LDAP_ATTR_NAME,
+                new HashSet<>(Collections.singletonList(PROVIDER_ID_ATTR_NAME + "=" + GOTO_URL)));
+        AMIdentity agentIdentity = createAgentIdentity(attributes);
+        setUpIdentityRepositoryWithAgent(agentIdentity);
+
+        tokenRestrictionResolver.resolve(
+                PROVIDER_ID + "?Realm=" + REALM,
+                gotoUrl,
+                adminToken,
+                NOT_UNIQUE_SSO_TOKEN_COOKIE);
+    }
+
+    @DataProvider
+    private Object[][] gotoUrlsOfAgent() {
+        return new Object[][] {
+                {"http://agent.example.com", "HTTP://Agent.Example.com:80/app/index.html?a=b%20c#top"},
+                {"https://agent.example.com", "https://agent.example.com:443/app"},
+                {"https://agent.example.com:443", "https://AGENT.example.com/app"},
+                {"http://[2001:db8::1]:8080", "http://[2001:DB8::1]:8080/app"},
+        };
+    }
+
+    @Test(dataProvider = "gotoUrlsOfAgent")
+    public void getTokenRestrictionSearchesAgentByProviderRootAndAcceptsItsGotoUrl(String agentRootUrl,
+            String gotoUrl) throws Exception {
+        HashMap<String, Set<String>> attributes = new HashMap<>();
+        attributes.put(LDAP_STATUS_ATTR_NAME, new HashSet<>(Collections.singletonList("Active")));
+        attributes.put(LDAP_ATTR_NAME, new HashSet<>(Arrays.asList(
+                PROVIDER_ID_ATTR_NAME + "=" + agentRootUrl + "/",
+                PROVIDER_ID_ATTR_NAME + "=http://other.example.com:8080/")));
+        AMIdentityRepository identityRepository = setUpIdentityRepositoryWithAgent(createAgentIdentity(attributes));
+        final NoOpTokenRestriction noOpTokenRestriction = mock(NoOpTokenRestriction.class);
+        when(tokenRestrictionFactory.createNoOpTokenRestriction()).thenReturn(noOpTokenRestriction);
+
+        final TokenRestriction tokenRestriction = tokenRestrictionResolver.resolve(
+                agentRootUrl + "/?Realm=" + REALM,
+                gotoUrl,
+                adminToken,
+                NOT_UNIQUE_SSO_TOKEN_COOKIE);
+
+        assertThat(tokenRestriction).isEqualTo(noOpTokenRestriction);
+        ArgumentCaptor<IdSearchControl> searchControl = ArgumentCaptor.forClass(IdSearchControl.class);
+        verify(identityRepository).searchIdentities(eq(IdType.AGENT), eq("*"), searchControl.capture());
+        URL root = new URL(agentRootUrl);
+        String expectedRoot = root.getProtocol() + "://" + root.getHost() + ":"
+                + (root.getPort() == -1 ? root.getDefaultPort() : root.getPort()) + "/";
+        assertThat(searchControl.getValue().getSearchModifierMap())
+                .containsEntry(LDAP_ATTR_NAME, Collections.singleton(PROVIDER_ID_ATTR_NAME + "=" + expectedRoot));
+    }
+
     @Test
     public void getTokenRestrictionReturnsNoOpTokenRestrictionIfNotUniqueSSOTokenCookie() throws Exception {
         HashMap<String, Set<String>> attributes = new HashMap<>();
@@ -278,13 +362,15 @@ public class TokenRestrictionResolverTest {
         when(identityRepositoryFactory.create(REALM, adminToken)).thenReturn(identityRepository);
     }
 
-    private void setUpIdentityRepositoryWithAgent(AMIdentity agentIdentity) throws IdRepoException, SSOException {
+    private AMIdentityRepository setUpIdentityRepositoryWithAgent(AMIdentity agentIdentity)
+            throws IdRepoException, SSOException {
         final IdSearchResults searchResults = new IdSearchResults(IdType.AGENT, ORG_NAME);
         searchResults.addResult(agentIdentity, new HashMap());
         AMIdentityRepository identityRepository = mock(AMIdentityRepository.class);
         when(identityRepository.searchIdentities(eq(IdType.AGENT), eq("*"), any(IdSearchControl.class)))
                 .thenReturn(searchResults);
         when(identityRepositoryFactory.create(REALM, adminToken)).thenReturn(identityRepository);
+        return identityRepository;
     }
 
     private void setUpIdentityRepositoryWithAgents(AMIdentity... agentIdentities) throws IdRepoException, SSOException {
