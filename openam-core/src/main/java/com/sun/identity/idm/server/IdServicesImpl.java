@@ -25,6 +25,7 @@
  * $Id: IdServicesImpl.java,v 1.61 2010/01/20 01:08:36 goodearth Exp $
  *
  * Portions Copyrighted 2011-2016 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.idm.server;
@@ -2708,13 +2709,17 @@ public class IdServicesImpl implements IdServices {
        }
    }
 
-   private boolean checkPermission(SSOToken token, String realm, String name,
+   /**
+    * Checks the delegation permission of the token for an operation on identities, and throws {@code IdRepoException}
+    * with {@code ACCESS_DENIED} if it is not allowed.
+    */
+   static void checkPermission(SSOToken token, String realm, String name,
            Set attrs, IdOperation op, IdType type) throws IdRepoException,
            SSOException {
        if (!ServiceManager.isConfigMigratedTo70()) {
            // Config not migrated to 7.0 which means this is
            // in coexistence mode. Do not perform any delegation check
-           return true;
+           return;
        }
        Set thisAction = null;
        if (op.equals(IdOperation.READ)) {
@@ -2744,8 +2749,6 @@ public class IdServicesImpl implements IdServices {
                Object[] args = { op.getName(), token.getPrincipal().getName()  };
                throw new IdRepoException(IdRepoBundle.BUNDLE_NAME, IdRepoErrorCode.ACCESS_DENIED, args);
            }
-           return true;
-
        } catch (DelegationException dex) {
            DEBUG.error("IdServicesImpl.checkPermission Got Delegation Exception: ", dex);
            Object[] args = { op.getName(), token.getPrincipal().getName() };

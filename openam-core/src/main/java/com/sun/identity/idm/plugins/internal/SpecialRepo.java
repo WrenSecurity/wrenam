@@ -25,6 +25,7 @@
  * $Id: SpecialRepo.java,v 1.19 2010/01/06 17:41:00 veiming Exp $
  *
  * Portions Copyrighted 2012-2016 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.idm.plugins.internal;
@@ -276,15 +277,8 @@ public class SpecialRepo extends IdRepo implements ServiceListener {
                 // Get SubConfig of the user
                 ServiceConfig usc1 = userConfig.getSubConfig(name);
                 if (usc1 != null) {
-                    // Return without the userPassword attribute
-                    // BugID: 6309830
-                    Map answer = usc1.getAttributes();
-                    if (name.equalsIgnoreCase(IdConstants.AMADMIN_USER) ||
-                        name.equalsIgnoreCase(IdConstants.ANONYMOUS_USER)) {
-                        // The passwords for these would
-                        // be returned from AMSDK plugin
-                        answer.remove("userPassword");
-                    }
+                    Map<String, Set<String>> answer = usc1.getAttributes();
+                    removeUserPassword(answer);
                     // Add the AMSDK root suffix to the DN attribute
                     replaceDNAttributeIfPresent(answer);
                     return (answer);
@@ -591,15 +585,8 @@ public class SpecialRepo extends IdRepo implements ServiceListener {
                     while (it.hasNext()) {
                         String u = (String) it.next();
                         ServiceConfig thisUser = userConfig.getSubConfig(u);
-                        Map attrs = thisUser.getAttributes();
-                        // Return without the userPassword attribute
-                        // BugID: 6309830
-                        if (u.equalsIgnoreCase(IdConstants.AMADMIN_USER) ||
-                            u.equalsIgnoreCase(IdConstants.ANONYMOUS_USER)) {
-                            // The passwords for these would
-                            // be returned from LDAP
-                            attrs.remove("userPassword");
-                        }
+                        Map<String, Set<String>> attrs = thisUser.getAttributes();
+                        removeUserPassword(attrs);
                         // Add the AMSDK root suffix to the DN attribute
                         replaceDNAttributeIfPresent(attrs);
                         userAttrs.put(u, attrs);
@@ -966,6 +953,13 @@ public class SpecialRepo extends IdRepo implements ServiceListener {
             debug.message("SpecialRepo: loadSupportedOps called " +
                 "supportedOps Map = " + supportedOps);
         }
+    }
+
+    /**
+     * Removes the password hash, which must not reach any caller.
+     */
+    private static void removeUserPassword(Map<String, ?> attributes) {
+        attributes.remove("userPassword");
     }
 
     private void replaceDNAttributeIfPresent(Map attributes) {
