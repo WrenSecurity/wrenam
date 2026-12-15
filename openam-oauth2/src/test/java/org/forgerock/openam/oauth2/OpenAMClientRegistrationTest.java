@@ -31,14 +31,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.lang.annotation.Annotation;
+import java.math.BigInteger;
 import java.net.URI;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
+import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
 import java.security.PublicKey;
+import java.security.interfaces.RSAPublicKey;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -49,11 +54,18 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.forgerock.guice.core.GuiceModuleLoader;
 import org.forgerock.guice.core.InjectorConfiguration;
-import org.forgerock.jaspi.modules.openid.resolvers.service.OpenIdResolverService;
+import org.forgerock.json.jose.builders.JwtBuilderFactory;
 import org.forgerock.json.jose.jwe.JweAlgorithm;
+import org.forgerock.json.jose.jwk.store.JwksStoreService;
+import org.forgerock.json.jose.jws.JwsAlgorithm;
+import org.forgerock.json.jose.jws.SigningManager;
+import org.forgerock.json.jose.jws.handlers.SigningHandler;
+import org.forgerock.oauth2.core.OAuth2Jwt;
 import org.forgerock.oauth2.core.OAuth2ProviderSettings;
 import org.forgerock.oauth2.core.PEMDecoder;
 import org.forgerock.oauth2.core.exceptions.ClientAuthenticationFailureFactory;
+import org.forgerock.openidconnect.Client;
+import org.forgerock.util.SimpleHTTPClient;
 import org.mockito.Mock;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.BeforeMethod;
@@ -78,17 +90,23 @@ public class OpenAMClientRegistrationTest extends AbstractMockBasedTest {
     private AMIdentity amIdentity;
     private OpenAMClientRegistration clientRegistration;
     @Mock
-    private OpenIdResolverService resolver;
+    private SimpleHTTPClient httpClient;
+    private JwksStoreService jwksStoreService;
     @Mock
     private OAuth2ProviderSettings providerSettings;
 
+    private static final String CLIENT_ID = "client";
+    private static final String TOKEN_ENDPOINT = "https://am.example.com/oauth2/access_token";
+
     private PublicKey publicEncryptionKey;
+    private KeyPair clientKeyPair;
 
     @BeforeClass
     public void generateKeyPair() throws Exception {
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
         keyPairGenerator.initialize(1024);
         publicEncryptionKey = keyPairGenerator.generateKeyPair().getPublic();
+        clientKeyPair = generateRsaKeyPair();
     }
 
     // Make sure Guice is not eagerly loading everything on class-path when InjectionHolder
@@ -107,8 +125,98 @@ public class OpenAMClientRegistrationTest extends AbstractMockBasedTest {
     @BeforeMethod
     public void setup() throws Exception {
         ClientAuthenticationFailureFactory failureFactory = mock(ClientAuthenticationFailureFactory.class);
-        clientRegistration = new OpenAMClientRegistration(amIdentity, new PEMDecoder(), resolver, providerSettings,
-                failureFactory);
+        jwksStoreService = new JwksStoreService(httpClient);
+        clientRegistration = new OpenAMClientRegistration(amIdentity, new PEMDecoder(), jwksStoreService,
+                providerSettings, failureFactory);
+    }
+
+    @Test
+    public void shouldVerifyClientAssertionByJwksUri() throws Exception {
+        setUpJwksUriClient(amIdentity, CLIENT_ID, "https://client.example.com/jwks", clientKeyPair);
+
+        OAuth2Jwt assertion = clientAssertion(CLIENT_ID,
+                new SigningManager().newRsaSigningHandler(clientKeyPair.getPrivate()));
+
+        assertThat(clientRegistration.verifyJwtIdentity(assertion)).isTrue();
+    }
+
+    @Test
+    public void shouldNotVerifyClientAssertionByKeysOfAnotherClient() throws Exception {
+        // An assertion of another client with the same issuer loads the key set of that client first
+        KeyPair otherKeyPair = generateRsaKeyPair();
+        AMIdentity otherIdentity = mock(AMIdentity.class);
+        setUpJwksUriClient(otherIdentity, "other", "https://other.example.com/jwks", otherKeyPair);
+        OpenAMClientRegistration otherRegistration = new OpenAMClientRegistration(otherIdentity, new PEMDecoder(),
+                jwksStoreService, providerSettings, mock(ClientAuthenticationFailureFactory.class));
+        SigningHandler otherSigningHandler = new SigningManager().newRsaSigningHandler(otherKeyPair.getPrivate());
+        assertThat(otherRegistration.verifyJwtIdentity(clientAssertion(CLIENT_ID, otherSigningHandler))).isTrue();
+
+        setUpJwksUriClient(amIdentity, CLIENT_ID, "https://client.example.com/jwks", clientKeyPair);
+
+        assertThat(clientRegistration.verifyJwtIdentity(clientAssertion(CLIENT_ID, otherSigningHandler))).isFalse();
+    }
+
+    @Test
+    public void shouldNotShareKeySetsOfJwksUrisThatDifferInCase() throws Exception {
+        KeyPair otherKeyPair = generateRsaKeyPair();
+        AMIdentity otherIdentity = mock(AMIdentity.class);
+        setUpJwksUriClient(otherIdentity, "other", "https://keys.example.com/Client", otherKeyPair);
+        OpenAMClientRegistration otherRegistration = new OpenAMClientRegistration(otherIdentity, new PEMDecoder(),
+                jwksStoreService, providerSettings, mock(ClientAuthenticationFailureFactory.class));
+        SigningHandler otherSigningHandler = new SigningManager().newRsaSigningHandler(otherKeyPair.getPrivate());
+        assertThat(otherRegistration.verifyJwtIdentity(clientAssertion("other", otherSigningHandler))).isTrue();
+
+        setUpJwksUriClient(amIdentity, CLIENT_ID, "https://keys.example.com/client", clientKeyPair);
+
+        assertThat(clientRegistration.verifyJwtIdentity(clientAssertion(CLIENT_ID, otherSigningHandler))).isFalse();
+        assertThat(clientRegistration.verifyJwtIdentity(clientAssertion(CLIENT_ID,
+                new SigningManager().newRsaSigningHandler(clientKeyPair.getPrivate())))).isTrue();
+    }
+
+    private void setUpJwksUriClient(AMIdentity identity, String clientId, String jwksUri, KeyPair keyPair)
+            throws Exception {
+        given(identity.getName()).willReturn(clientId);
+        given(identity.getAttribute(OAuth2Constants.OAuth2Client.IDTOKEN_SIGNED_RESPONSE_ALG))
+                .willReturn(singleton("RS256"));
+        given(identity.getAttribute(OAuth2Constants.OAuth2Client.PUBLIC_KEY_SELECTOR))
+                .willReturn(singleton(Client.PublicKeySelector.JWKS_URI.getType()));
+        given(identity.getAttribute(OAuth2Constants.OAuth2Client.JWKS_URI)).willReturn(singleton(jwksUri));
+        given(httpClient.get(new URL(jwksUri))).willReturn(jwks((RSAPublicKey) keyPair.getPublic()));
+    }
+
+    private static KeyPair generateRsaKeyPair() throws Exception {
+        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
+        keyPairGenerator.initialize(2048);
+        return keyPairGenerator.generateKeyPair();
+    }
+
+    private static String jwks(RSAPublicKey publicKey) {
+        return "{\"keys\":[{\"kty\":\"RSA\",\"kid\":\"client-key\",\"n\":\""
+                + base64Url(publicKey.getModulus()) + "\",\"e\":\"" + base64Url(publicKey.getPublicExponent())
+                + "\"}]}";
+    }
+
+    private static OAuth2Jwt clientAssertion(String clientId, SigningHandler signingHandler) {
+        long now = System.currentTimeMillis();
+        String jwt = new JwtBuilderFactory().jws(signingHandler)
+                .headers().alg(JwsAlgorithm.RS256).kid("client-key").done()
+                .claims(new JwtBuilderFactory().claims()
+                        .iss(clientId)
+                        .sub(clientId)
+                        .aud(Collections.singletonList(TOKEN_ENDPOINT))
+                        .iat(new Date(now))
+                        .exp(new Date(now + 60_000))
+                        .build())
+                .build();
+        return OAuth2Jwt.create(jwt);
+    }
+
+    private static String base64Url(BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        if (bytes.length > 1 && bytes[0] == 0) {
+            bytes = Arrays.copyOfRange(bytes, 1, bytes.length);
+        }
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     @Test

@@ -19,6 +19,7 @@
 package org.forgerock.openam.oauth2;
 
 import java.io.UnsupportedEncodingException;
+import java.math.BigInteger;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -57,11 +58,15 @@ import org.forgerock.jaspi.modules.openid.exceptions.OpenIdConnectVerificationEx
 import org.forgerock.jaspi.modules.openid.helpers.JWKSetParser;
 import org.forgerock.jaspi.modules.openid.resolvers.OpenIdResolver;
 import org.forgerock.jaspi.modules.openid.resolvers.SharedSecretOpenIdResolverImpl;
-import org.forgerock.jaspi.modules.openid.resolvers.service.OpenIdResolverService;
 import org.forgerock.json.jose.exceptions.JweException;
 import org.forgerock.json.jose.jwe.EncryptionMethod;
 import org.forgerock.json.jose.jwe.JweAlgorithm;
+import org.forgerock.json.jose.jwk.EcJWK;
+import org.forgerock.json.jose.jwk.JWK;
 import org.forgerock.json.jose.jwk.JWKSet;
+import org.forgerock.json.jose.jwk.RsaJWK;
+import org.forgerock.json.jose.jwk.store.JwksStore;
+import org.forgerock.json.jose.jwk.store.JwksStoreService;
 import org.forgerock.json.jose.jws.JwsAlgorithm;
 import org.forgerock.json.jose.jws.JwsAlgorithmType;
 import org.forgerock.json.jose.jws.SigningManager;
@@ -104,7 +109,7 @@ public class OpenAMClientRegistration implements OpenIdConnectClientRegistration
     private final AMIdentity amIdentity;
     private final SigningManager signingManager = new SigningManager();
     private final PEMDecoder pemDecoder;
-    private final OpenIdResolverService resolverService;
+    private final JwksStoreService jwksStoreService;
     private final MessageDigest digest;
     private final OAuth2ProviderSettings providerSettings;
 
@@ -114,13 +119,14 @@ public class OpenAMClientRegistration implements OpenIdConnectClientRegistration
      *
      * @param amIdentity The client's identity.
      * @param pemDecoder A {@code PEMDecoder} instance.
+     * @param jwksStoreService The service that caches the key sets of clients' {@code jwks_uri}.
      */
-    OpenAMClientRegistration(AMIdentity amIdentity, PEMDecoder pemDecoder, OpenIdResolverService resolverService,
+    OpenAMClientRegistration(AMIdentity amIdentity, PEMDecoder pemDecoder, JwksStoreService jwksStoreService,
             OAuth2ProviderSettings providerSettings, ClientAuthenticationFailureFactory failureFactory)
             throws InvalidClientException {
         this.amIdentity = amIdentity;
         this.pemDecoder = pemDecoder;
-        this.resolverService = resolverService;
+        this.jwksStoreService = jwksStoreService;
         this.providerSettings = providerSettings;
         try {
             this.digest = MessageDigest.getInstance("SHA-256");
@@ -735,27 +741,57 @@ public class OpenAMClientRegistration implements OpenIdConnectClientRegistration
                     "No Client Bearer JWKs_URI set.");
         }
 
-        final String url = set.iterator().next();
-
+        final URL url = URI.create(set.iterator().next()).toURL();
+        final JWK jwk;
         try {
-            if (resolverService.getResolverForIssuer(jwt.getSignedJwt().getClaimsSet().getIssuer()) == null) {
-                boolean success =
-                        resolverService.configureResolverWithJWK(jwt.getSignedJwt().getClaimsSet().getIssuer(),
-                                new URL(url));
-                if (!success) {
-                    throw OAuthProblemException.OAuthError.SERVER_ERROR.handle(Request.getCurrent(),
-                            "Unable to configure internal JWK resolver service.");
-                }
-            }
-
-            resolverService.getResolverForIssuer(
-                    jwt.getSignedJwt().getClaimsSet().getIssuer()).validateIdentity(jwt.getSignedJwt());
-        } catch (OpenIdConnectVerificationException e) {
-            return false;
+            jwk = getJwksStore(url).findJwk(jwt.getSignedJwt().getHeader().getKeyId());
+        } catch (org.forgerock.json.jose.exceptions.FailedToLoadJWKException e) {
+            logger.error("Unable to load the JWK set of client " + getClientId() + " from " + url, e);
+            throw OAuthProblemException.OAuthError.SERVER_ERROR.handle(Request.getCurrent(),
+                    "Unable to load the client's JWK set.");
         }
 
-        return jwt.isContentValid();
+        final Key key = jwk == null ? null : getPublicKey(jwk);
+        return key != null && jwt.isValid(getSigningHandlerForKey(key));
+    }
 
+    /**
+     * Returns the cached key set of the given {@code jwks_uri}, and loads it on first use.
+     *
+     * <p>Each URI has its own store. The store ID is the SHA-256 digest of the URI, because
+     * {@link JwksStoreService} converts store IDs to lower case and two URIs that differ only in case
+     * must not share a store.
+     *
+     * @param jwksUri The {@code jwks_uri} of the client.
+     * @return The store of the key set.
+     * @throws org.forgerock.json.jose.exceptions.FailedToLoadJWKException If the key set cannot be loaded
+     *         on first use.
+     */
+    private JwksStore getJwksStore(URL jwksUri) throws org.forgerock.json.jose.exceptions.FailedToLoadJWKException {
+        final String storeId;
+        try {
+            storeId = String.format("%064x", new BigInteger(1, MessageDigest.getInstance("SHA-256")
+                    .digest(jwksUri.toString().getBytes(StandardCharsets.UTF_8))));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        final JwksStore jwksStore = jwksStoreService.getJwksStore(storeId);
+        if (jwksStore != null) {
+            return jwksStore;
+        }
+        return jwksStoreService.configureJwksStore(storeId, JwksStoreService.JWKS_STORE_DEFAULT_CACHE_TIMEOUT_MS,
+                JwksStoreService.JWKS_STORE_DEFAULT_CACHE_MISS_CACHE_TIME_MS, jwksUri);
+    }
+
+    private static PublicKey getPublicKey(JWK jwk) {
+        switch (jwk.getKeyType()) {
+            case RSA:
+                return ((RsaJWK) jwk).toRSAPublicKey();
+            case EC:
+                return ((EcJWK) jwk).toECPublicKey();
+            default:
+                return null;
+        }
     }
 
     private boolean byX509Key(OAuth2Jwt jwt) throws IdRepoException, SSOException, CertificateException {

@@ -13,6 +13,7 @@
  *
  * Copyright 2014-2016 ForgeRock AS.
  * Portions Copyrighted 2015 Nomura Research Institute, Ltd
+ * Portions Copyright 2026 Wren Security.
  */
 
 package org.forgerock.openam.oauth2;
@@ -27,8 +28,7 @@ import javax.inject.Named;
 import javax.inject.Singleton;
 
 import org.forgerock.i18n.LocalizedIllegalArgumentException;
-import org.forgerock.jaspi.modules.openid.resolvers.service.OpenIdResolverService;
-import org.forgerock.oauth2.core.ClientRegistration;
+import org.forgerock.json.jose.jwk.store.JwksStoreService;
 import org.forgerock.oauth2.core.OAuth2ProviderSettings;
 import org.forgerock.oauth2.core.OAuth2ProviderSettingsFactory;
 import org.forgerock.oauth2.core.OAuth2Request;
@@ -66,7 +66,7 @@ public class OpenAMClientRegistrationStore implements OpenIdConnectClientRegistr
     private final Debug logger = Debug.getInstance("OAuth2Provider");
     private final RealmNormaliser realmNormaliser;
     private final PEMDecoder pemDecoder;
-    private final OpenIdResolverService resolverService;
+    private final JwksStoreService jwksStoreService;
     private final OAuth2ProviderSettingsFactory providerSettingsFactory;
     private final ClientAuthenticationFailureFactory failureFactory;
     private final AMIdentityRepositoryFactory identityRepositoryFactory;
@@ -76,7 +76,7 @@ public class OpenAMClientRegistrationStore implements OpenIdConnectClientRegistr
      * Constructs a new OpenAMClientRegistrationStore.
      * @param realmNormaliser Realm normaliser.
      * @param pemDecoder PEM decoder.
-     * @param resolverService OpenId Connect resolver service.
+     * @param jwksStoreService The service that caches the key sets of clients' {@code jwks_uri}.
      * @param providerSettingsFactory Factory for creating/retrieving OAuth2ProviderSettings instances.
      * @param failureFactory Factory for handling the invalid_client error of the OAuth2 specification.
      * @param identityRepositoryFactory Factory for creating {@code AMIdentityRepository} instances.
@@ -84,12 +84,12 @@ public class OpenAMClientRegistrationStore implements OpenIdConnectClientRegistr
      */
     @Inject
     public OpenAMClientRegistrationStore(RealmNormaliser realmNormaliser, PEMDecoder pemDecoder,
-            @Named(OAuth2Constants.Custom.JWK_RESOLVER) OpenIdResolverService resolverService,
+            @Named(OAuth2Constants.Custom.JWK_RESOLVER) JwksStoreService jwksStoreService,
             OAuth2ProviderSettingsFactory providerSettingsFactory, ClientAuthenticationFailureFactory failureFactory,
             AMIdentityRepositoryFactory identityRepositoryFactory, PrivilegedAction<SSOToken> adminTokenAction) {
         this.realmNormaliser = realmNormaliser;
         this.pemDecoder = pemDecoder;
-        this.resolverService = resolverService;
+        this.jwksStoreService = jwksStoreService;
         this.providerSettingsFactory = providerSettingsFactory;
         this.failureFactory = failureFactory;
         this.identityRepositoryFactory = identityRepositoryFactory;
@@ -104,9 +104,10 @@ public class OpenAMClientRegistrationStore implements OpenIdConnectClientRegistr
         OpenIdConnectClientRegistration clientRegistration =
                 (OpenIdConnectClientRegistration) request.getClientRegistration();
 
-        return (clientRegistration != null)
+        // The registration stored on the request can be of another client than clientId
+        return (clientRegistration != null && clientRegistration.getClientId().equals(clientId))
                 ? clientRegistration
-                : getClientRegistration(clientId, request.<String>getParameter(OAuth2Constants.Custom.REALM), request);
+                : getClientRegistration(clientId, request.getParameter(OAuth2Constants.Custom.REALM), request);
     }
 
     /**
@@ -127,7 +128,7 @@ public class OpenAMClientRegistrationStore implements OpenIdConnectClientRegistr
             } else {
                 OAuth2ProviderSettings providerSettings =
                         providerSettingsFactory.getRealmProviderSettings(normalisedRealm);
-                return new OpenAMClientRegistration(identity, pemDecoder, resolverService,
+                return new OpenAMClientRegistration(identity, pemDecoder, jwksStoreService,
                         providerSettings, failureFactory);
             }
         } catch (org.forgerock.json.resource.NotFoundException e) {
