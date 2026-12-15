@@ -12,11 +12,13 @@
 * information: "Portions copyright [year] [name of copyright owner]".
 *
 * Copyright 2016 ForgeRock AS.
+* Portions Copyright 2026 Wren Security.
 */
 package com.sun.identity.common.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -81,4 +83,28 @@ public class MapValueValidatorTest {
         assertThat(result).isEqualTo(true);
     }
 
+    @DataProvider(name = "unclosedKeys")
+    public Object[][] unclosedKeys() {
+        // Each of these took seconds before the key quantifiers were made possessive.
+        return new Object[][] {
+                {"[" + repeat('a', 100_000)},
+                {"[a" + repeat(' ', 100_000) + "x"},
+                {"[" + repeat('a', 100_000) + "["}
+        };
+    }
+
+    @Test(dataProvider = "unclosedKeys", timeOut = 5_000)
+    public void checkUnclosedKeyIsRejectedInLinearTime(String value) {
+        //when
+        boolean result = validator.validate(Collections.singleton(value));
+
+        //then
+        assertThat(result).isFalse();
+    }
+
+    private static String repeat(char c, int count) {
+        char[] chars = new char[count];
+        Arrays.fill(chars, c);
+        return new String(chars);
+    }
 }
