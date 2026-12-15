@@ -25,6 +25,7 @@
  * $Id: SMSEntry.java,v 1.53 2009/12/07 19:46:47 veiming Exp $
  *
  * Portions Copyrighted 2010-2017 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.sm;
@@ -1502,7 +1503,16 @@ public class SMSEntry implements Cloneable {
         return answer;
     }
 
-    static boolean hasReadPermission(SSOToken token, String dn) {
+    /**
+     * Returns whether the token may read the entry, using the same delegation check as reading it.
+     * {@link #search} does not check permissions, so callers that return its results to other users
+     * filter them with this method.
+     *
+     * @param token Single sign on token of the caller.
+     * @param dn DN of the entry.
+     * @return {@code true} if the token may read the entry.
+     */
+    public static boolean hasReadPermission(SSOToken token, String dn) {
         try {
             getDelegationPermission(token, dn, readActionSet);
         } catch (SMSException smse) {
