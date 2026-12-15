@@ -14,14 +14,17 @@
  * Copyright 2016 ForgeRock AS.
  * Portions Copyrighted 2012 Open Source Solution Technology Corporation
  * Portions 2006 Sun Microsystems Inc.
+ * Portions Copyright 2026 Wren Security.
  */
 package org.forgerock.openam.agent;
 
-import java.io.UnsupportedEncodingException;
 import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLDecoder;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -61,6 +64,7 @@ public class TokenRestrictionResolver {
     private static final String PROVIDER_ID_ATTR_NAME = "agentRootURL";
     private static final String HOSTNAME_ATTR_NAME = "hostname";
     private static final String REALM_NAME_ATTR = "Realm";
+    private static final String HTTP = "http";
     private static final String HTTPS = "https";
     private static final int HTTPS_DEFAULT_PORT = 443;
     private static final int HTTP_DEFAULT_PORT = 80;
@@ -109,6 +113,10 @@ public class TokenRestrictionResolver {
     /**
      * Returns an appropriate token restriction for the given agent.
      *
+     * <p>Fails if the goto URL does not belong to an active agent with the request's provider id,
+     * also when unique SSO token cookies are disabled, because the caller sends the SSO token ID to
+     * the goto URL.</p>
+     *
      * @param providerId           The request's provider id attribute.
      * @param gotoUrl              The goto url attribute.
      * @param adminToken           The admin token.
@@ -116,7 +124,8 @@ public class TokenRestrictionResolver {
      * @return The {@code TokenRestriction}.
      * @throws IdRepoException if the agent's attributes cannot be retrieved.
      * @throws SMSException    if a token restriction cannot be created.
-     * @throws SSOException    if any of the inputs are invalid.
+     * @throws SSOException    if any of the inputs are invalid, or the goto URL does not belong to
+     *                         an active agent with the provider id.
      */
     public TokenRestriction resolve(
             String providerId,
@@ -127,17 +136,15 @@ public class TokenRestrictionResolver {
         Reject.ifNull(gotoUrl);
         Reject.ifNull(adminToken);
 
+        Map<AMIdentity, Map<String, Set<String>>> agents = searchAgentsByUri(providerId, adminToken);
+        AgentInfo agentInfo = getAgentInfo(agents);
+        if (!isGotoUrlValid(gotoUrl, agentInfo.getRootUrls())) {
+            throw new SSOException("Goto URL not valid for the agent Provider ID: " + gotoUrl);
+        }
         if (!uniqueSSOTokenCookie) {
             return tokenRestrictionFactory.createNoOpTokenRestriction();
         }
-
-        Map<AMIdentity, Map<String, Set<String>>> agents = searchAgentsByUri(providerId, adminToken);
-        AgentInfo agentInfo = getAgentInfo(agents);
-        if (isGotoUrlValid(gotoUrl, agentInfo.getRootUrls())) {
-            return createTokenRestriction(agentInfo);
-        } else {
-            throw (new SSOException("Goto URL not valid for the agent Provider ID: " + gotoUrl));
-        }
+        return createTokenRestriction(agentInfo);
     }
 
     private Map<AMIdentity, Map<String, Set<String>>> searchAgentById(String agentId, String realm, SSOToken adminToken)
@@ -171,8 +178,9 @@ public class TokenRestrictionResolver {
             throws SSOException {
         String rootPrefix = null;
         try {
-            URL url = new URL(URLDecoder.decode(uri, "UTF-8"));
-            rootPrefix = url.getProtocol() + "://" + url.getHost() + ":" + getURLPort(url) + "/";
+            URL url = new URL(URLDecoder.decode(uri, StandardCharsets.UTF_8));
+            rootPrefix = url.getProtocol() + "://" + url.getHost() + ":"
+                    + getPort(url.getProtocol(), url.getPort()) + "/";
             AMIdentityRepository identityRepository =
                     identityRepositoryFactory.create(getRealmFromUrl(url), adminToken);
             IdSearchResults searchResults = identityRepository.searchIdentities(
@@ -184,7 +192,7 @@ public class TokenRestrictionResolver {
                 throw new SSOException("Invalid Agent Root URL: " + rootPrefix + " not found.");
             }
             return agents;
-        } catch (UnsupportedEncodingException | MalformedURLException e) {
+        } catch (MalformedURLException e) {
             throw new SSOException("Invalid Agent Provider Id: " + uri);
         } catch (IdRepoException e) {
             throw new SSOException("Error searching Agents with Root URL: " + rootPrefix);
@@ -284,28 +292,44 @@ public class TokenRestrictionResolver {
         return hostNames;
     }
 
+    /**
+     * Returns whether the goto URL has the scheme, host and port of one of the agent root URLs.
+     *
+     * <p> The URL is parsed strictly and must be absolute http(s) without user info, so that the
+     * host checked is the host the browser posts the SSO token ID to.</p>
+     */
     private boolean isGotoUrlValid(String gotoUrl, List<URL> agentRootUrls) throws SSOException {
+        URI url;
         try {
-            URL url = new URL(gotoUrl);
-            for (URL agentUrl : agentRootUrls) {
-                if (agentUrl.getHost().equalsIgnoreCase(url.getHost()) &&
-                        agentUrl.getProtocol().equalsIgnoreCase(url.getProtocol()) &&
-                        (getURLPort(agentUrl) == getURLPort(url))) {
-                    return true;
-                }
-            }
-            return false;
-        } catch (MalformedURLException e) {
+            url = new URI(gotoUrl);
+        } catch (URISyntaxException e) {
             throw new SSOException("Invalid Goto URL: " + gotoUrl);
         }
+        String scheme = url.getScheme();
+
+        if ((!HTTP.equalsIgnoreCase(scheme) && !HTTPS.equalsIgnoreCase(scheme))
+                || url.getHost() == null || url.getRawUserInfo() != null) {
+            return false;
+        }
+
+        for (URL agentUrl : agentRootUrls) {
+            if (agentUrl.getHost().equalsIgnoreCase(url.getHost())
+                    && agentUrl.getProtocol().equalsIgnoreCase(scheme)
+                    && getPort(agentUrl.getProtocol(), agentUrl.getPort()) == getPort(scheme, url.getPort())) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    private int getURLPort(URL url) {
-        int port = url.getPort();
+    /**
+     * Returns the given port, or the default port of the scheme if the port is {@code -1}.
+     */
+    private int getPort(String scheme, int port) {
         if (port != -1) {
             return port;
         }
-        return HTTPS.equalsIgnoreCase(url.getProtocol())
+        return HTTPS.equalsIgnoreCase(scheme)
                 ? HTTPS_DEFAULT_PORT
                 : HTTP_DEFAULT_PORT;
     }
