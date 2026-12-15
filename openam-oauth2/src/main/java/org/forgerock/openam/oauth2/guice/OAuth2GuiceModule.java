@@ -12,7 +12,7 @@
  * information: "Portions copyright [year] [name of copyright owner]".
  *
  * Copyright 2014-2016 ForgeRock AS.
- * Portions Copyright 2023 Wren Security.
+ * Portions Copyright 2023-2026 Wren Security.
  */
 package org.forgerock.openam.oauth2.guice;
 
@@ -44,11 +44,10 @@ import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 
 import org.forgerock.guice.core.GuiceModule;
-import org.forgerock.jaspi.modules.openid.resolvers.service.OpenIdResolverService;
-import org.forgerock.jaspi.modules.openid.resolvers.service.OpenIdResolverServiceImpl;
 import org.forgerock.json.jose.builders.JwtBuilderFactory;
 import org.forgerock.json.jose.common.JwtReconstruction;
 import org.forgerock.json.jose.exceptions.InvalidJwtException;
+import org.forgerock.json.jose.jwk.store.JwksStoreService;
 import org.forgerock.json.jose.jws.SignedJwt;
 import org.forgerock.oauth2.core.AccessTokenVerifier;
 import org.forgerock.oauth2.core.AuthorizationCodeGrantTypeHandler;
@@ -287,8 +286,8 @@ public class OAuth2GuiceModule extends AbstractModule {
     @Provides
     @Singleton
     @Named(OAuth2Constants.Custom.JWK_RESOLVER)
-    OpenIdResolverService getOpenIdResolverService() {
-        return new OpenIdResolverServiceImpl(3000, 3000);
+    JwksStoreService getClientJwksStoreService() {
+        return new JwksStoreService(3000, 3000);
     }
 
     private BlockingQueue<Runnable> getThreadPoolQueue(final int size) {
