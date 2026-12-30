@@ -13,7 +13,7 @@
   ~ information: "Portions copyright [year] [name of copyright owner]".
   ~
   ~ Copyright 2015-2016 ForgeRock AS.
-  ~ Portions copyright 2025 Wren Security.
+  ~ Portions copyright 2025-2026 Wren Security.
   -->
 <weblogic-web-app xmlns="http://xmlns.oracle.com/weblogic/weblogic-web-app"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -24,7 +24,7 @@
         <container-initializer-enabled>false</container-initializer-enabled>
         <prefer-application-packages>
             <!-- Use bundled Jersey library -->
-            <package-name>com.sun.jersey.*</package-name>
+            <package-name>org.glassfish.jersey.*</package-name>
             <package-name>com.sun.research.ws.wadl.*</package-name>
             <package-name>com.sun.ws.rs.ext.*</package-name>
 

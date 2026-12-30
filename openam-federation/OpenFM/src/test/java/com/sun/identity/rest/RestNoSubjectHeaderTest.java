@@ -23,6 +23,8 @@
  * "Portions Copyrighted [year] [name of copyright owner]"
  *
  * $Id: RestNoSubjectHeaderTest.java,v 1.2 2009/11/25 18:09:51 veiming Exp $
+ *
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.rest;
@@ -32,11 +34,11 @@ import com.iplanet.sso.SSOToken;
 import com.sun.identity.security.AdminTokenAction;
 import com.sun.identity.shared.Constants;
 import com.sun.identity.shared.encode.Hash;
-import com.sun.jersey.api.client.Client;
-import com.sun.jersey.api.client.WebResource;
 import java.net.URLEncoder;
 import java.security.AccessController;
-import javax.ws.rs.core.Cookie;
+import jakarta.ws.rs.client.ClientBuilder;
+import jakarta.ws.rs.client.WebTarget;
+import jakarta.ws.rs.core.Cookie;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
@@ -47,7 +49,7 @@ import org.testng.annotations.Test;
 public class RestNoSubjectHeaderTest {
     private static final SSOToken adminToken = (SSOToken)
         AccessController.doPrivileged(AdminTokenAction.getInstance());
-    private WebResource webClient;
+    private WebTarget webClient;
     private String hashedTokenId;
     private Cookie cookie;
 
@@ -63,7 +65,7 @@ public class RestNoSubjectHeaderTest {
         }
         cookie = new Cookie(SystemProperties.get(Constants.AM_COOKIE_NAME),
             cookieValue);
-        webClient = Client.create().resource(
+        webClient = ClientBuilder.newClient().target(
             SystemProperties.getServerInstanceName() +
             "/ws/1/entitlement/privilege");
     }
@@ -73,6 +75,7 @@ public class RestNoSubjectHeaderTest {
         String result = webClient
             .path("/")
             .queryParam("subject", hashedTokenId)
+            .request()
             .cookie(cookie)
             .get(String.class);
         // no subject header is set, this should not throw any exception

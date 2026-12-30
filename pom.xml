@@ -97,7 +97,7 @@
     </repositories>
 
     <properties>
-        <pgpVerifyKeysVersion>1.9.25</pgpVerifyKeysVersion>
+        <pgpVerifyKeysVersion>1.9.26</pgpVerifyKeysVersion>
 
         <!-- XXX Skip PMD plugin execution (https://github.com/WrenSecurity/wrenam/issues/71) -->
         <pmd.skip>true</pmd.skip>
@@ -169,13 +169,13 @@
         <jakarta.servlet.jstl-api.version>3.0.2</jakarta.servlet.jstl-api.version>
         <jakarta.validation-api.version>3.0.2</jakarta.validation-api.version>
         <jakarta.websocket-api.version>2.1.1</jakarta.websocket-api.version>
-        <jakarta.ws.rs-api.version>2.1.5</jakarta.ws.rs-api.version>
+        <jakarta.ws.rs-api.version>3.1.0</jakarta.ws.rs-api.version>
         <jakarta.xml.rpc-api.version>1.1.4-jakarta1</jakarta.xml.rpc-api.version>
         <jakarta.xml.bind-api.version>4.0.2</jakarta.xml.bind-api.version>
         <jakarta.xml.soap-api.version>1.4.2</jakarta.xml.soap-api.version>
         <jakarta.xml.ws-api.version>2.3.3</jakarta.xml.ws-api.version>
         <java-ipv6.version>0.17</java-ipv6.version>
-        <javassist.version>3.29.1-GA</javassist.version>
+        <javassist.version>3.33.0-GA</javassist.version>
         <javax.xml.bind-api.version>2.3.1</javax.xml.bind-api.version>
         <restlet.version>2.6.0</restlet.version>
         <slf4j.version>2.0.17</slf4j.version>
@@ -188,8 +188,7 @@
         <jaxb1-impl.version>2.2.5-1</jaxb1-impl.version>
         <jaxrpc-impl.version>1.1.6-jakarta1</jaxrpc-impl.version>
         <jaxrpc-spi.version>1.1.6-jakarta1</jaxrpc-spi.version>
-        <jersey-bundle.version>1.19.1-jakarta1</jersey-bundle.version>
-        <jersey-oauth.version>1.19.4</jersey-oauth.version>
+        <jersey.version>3.1.12</jersey.version>
         <saaj-impl.version>1.5.3</saaj-impl.version>
         <xmlsec.version>2.3.5</xmlsec.version>
 
@@ -514,38 +513,6 @@
             </dependency>
 
             <dependency>
-                <groupId>com.sun.jersey</groupId>
-                <artifactId>jersey-bundle</artifactId>
-                <version>${jersey-bundle.version}</version>
-
-                <exclusions>
-                    <exclusion>
-                        <!-- Replaced by Jakarta -->
-                        <groupId>javax.ws.rs</groupId>
-                        <artifactId>jsr311-api</artifactId>
-                    </exclusion>
-                </exclusions>
-            </dependency>
-
-            <dependency>
-                <groupId>com.sun.jersey.contribs.jersey-oauth</groupId>
-                <artifactId>oauth-client</artifactId>
-                <version>${jersey-oauth.version}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>com.sun.jersey.contribs.jersey-oauth</groupId>
-                <artifactId>oauth-server</artifactId>
-                <version>${jersey-oauth.version}</version>
-            </dependency>
-
-            <dependency>
-                <groupId>com.sun.jersey.contribs.jersey-oauth</groupId>
-                <artifactId>oauth-signature</artifactId>
-                <version>${jersey-oauth.version}</version>
-            </dependency>
-
-            <dependency>
                 <groupId>org.eclipse.angus</groupId>
                 <artifactId>angus-mail</artifactId>
                 <version>${jakarta.mail-impl.version}</version>
@@ -816,6 +783,24 @@
                 <groupId>org.freemarker</groupId>
                 <artifactId>freemarker</artifactId>
                 <version>${freemarker.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.glassfish.jersey.containers</groupId>
+                <artifactId>jersey-container-servlet-core</artifactId>
+                <version>${jersey.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.glassfish.jersey.core</groupId>
+                <artifactId>jersey-client</artifactId>
+                <version>${jersey.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.glassfish.jersey.inject</groupId>
+                <artifactId>jersey-hk2</artifactId>
+                <version>${jersey.version}</version>
             </dependency>
 
             <dependency>

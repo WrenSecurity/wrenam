@@ -25,6 +25,7 @@
  * $Id: MultipleResourceRestTest.java,v 1.1 2009/11/12 18:37:36 veiming Exp $
  *
  * Portions Copyrighted 2014 ForgeRock AS
+ * Portions Copyright 2026 Wren Security.
  */
 
 /**
@@ -43,9 +44,6 @@ import com.sun.identity.entitlement.PrivilegeManager;
 import com.sun.identity.entitlement.opensso.SubjectUtils;
 import com.sun.identity.entitlement.util.IdRepoUtils;
 import com.sun.identity.idm.AMIdentity;
-import com.sun.jersey.api.client.Client;
-import com.sun.jersey.api.client.WebResource;
-import com.sun.jersey.core.util.MultivaluedMapImpl;
 import com.sun.identity.security.AdminTokenAction;
 import com.sun.identity.shared.Constants;
 import com.sun.identity.shared.encode.Hash;
@@ -55,8 +53,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import javax.security.auth.Subject;
-import javax.ws.rs.core.Cookie;
-import javax.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.client.ClientBuilder;
+import jakarta.ws.rs.client.WebTarget;
+import jakarta.ws.rs.core.Cookie;
+import jakarta.ws.rs.core.MultivaluedHashMap;
+import jakarta.ws.rs.core.MultivaluedMap;
 
 import org.forgerock.openam.entitlement.conditions.subject.AuthenticatedUsers;
 import org.json.JSONObject;
@@ -78,8 +79,8 @@ public class MultipleResourceRestTest {
     private static final String RESOURCE_NAME =
         "http://www.MultipleResourceRestTest.com";
     private AMIdentity user;
-    private WebResource decisionsClient;
-    private WebResource entitlementsClient;
+    private WebTarget decisionsClient;
+    private WebTarget entitlementsClient;
     private String hashedTokenId;
     private String tokenIdHeader;
     private Cookie cookie;
@@ -130,10 +131,10 @@ public class MultipleResourceRestTest {
 
         user = IdRepoUtils.createUser(REALM, "MultipleResourceRestTestUser");
 
-        decisionsClient = Client.create().resource(
+        decisionsClient = ClientBuilder.newClient().target(
             SystemProperties.getServerInstanceName() +
             "/ws/1/entitlement/decisions");
-        entitlementsClient = Client.create().resource(
+        entitlementsClient = ClientBuilder.newClient().target(
             SystemProperties.getServerInstanceName() +
             "/ws/1/entitlement/entitlements");
     }
@@ -149,15 +150,15 @@ public class MultipleResourceRestTest {
 
     @Test
     public void testDecisions() throws Exception {
-        MultivaluedMap params = new MultivaluedMapImpl();
+        MultivaluedMap<String, String> params = new MultivaluedHashMap<String, String>();
         params.add("resources", RESOURCE_NAME + "/index.html");
         params.add("resources", RESOURCE_NAME + "/a");
         params.add("action", "GET");
         params.add("realm", REALM);
         params.add("subject", hashedTokenId);
 
-        String json = decisionsClient
-            .queryParams(params)
+        String json = RestTestUtils.queryParams(decisionsClient, params)
+            .request()
             .accept("application/json")
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
@@ -186,13 +187,13 @@ public class MultipleResourceRestTest {
 
     @Test
     public void testEntitlements() throws Exception {
-        MultivaluedMap params = new MultivaluedMapImpl();
+        MultivaluedMap<String, String> params = new MultivaluedHashMap<String, String>();
         params.add("resource", RESOURCE_NAME);
         params.add("realm", REALM);
         params.add("subject", hashedTokenId);
 
-        String json = entitlementsClient
-            .queryParams(params)
+        String json = RestTestUtils.queryParams(entitlementsClient, params)
+            .request()
             .accept("application/json")
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)

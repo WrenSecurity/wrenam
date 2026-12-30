@@ -28,7 +28,7 @@ package org.forgerock.openam.xacml.v3.model;
 /**
  * Various Content Types which are dealt with using XACML 3 via HTTP/REST.
  * <p/>
- * Extending MediaTypes, @see javax.ws.rs.core.MediaType.
+ * Extending MediaTypes, @see jakarta.ws.rs.core.MediaType.
  *
  * @author jeff.schenk@forgerock.com
  */
