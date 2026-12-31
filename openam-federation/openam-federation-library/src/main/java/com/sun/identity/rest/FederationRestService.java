@@ -29,7 +29,7 @@ package com.sun.identity.rest;
 
 import java.util.HashSet;
 import java.util.Set;
-import javax.ws.rs.core.Application;
+import jakarta.ws.rs.core.Application;
 
 import com.sun.identity.wsfederation.servlet.WSFederationService;
 

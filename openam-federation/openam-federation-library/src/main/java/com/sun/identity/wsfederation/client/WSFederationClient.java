@@ -24,12 +24,14 @@
  *
  * $Id: WSFederationClient.java,v 1.1 2009/12/14 23:42:47 mallas Exp $
  *
+ * Portions Copyright 2026 Wren Security.
  */
 package com.sun.identity.wsfederation.client;
 
-import com.sun.jersey.api.client.Client;
-import com.sun.jersey.api.client.WebResource;
-import com.sun.jersey.api.client.ClientResponse;
+import jakarta.ws.rs.client.Client;
+import jakarta.ws.rs.client.ClientBuilder;
+import jakarta.ws.rs.core.Response;
+import java.net.URI;
 
 import com.sun.identity.wsfederation.common.WSFederationException;
 import com.sun.identity.saml.common.SAMLConstants;
@@ -42,7 +44,7 @@ import com.sun.identity.shared.configuration.SystemPropertiesManager;
 
 public class WSFederationClient {
 
-    private static final Client client = Client.create();
+    private static final Client client = ClientBuilder.newClient();
 
     /**
      * Returns the user SAML Assertion for a given session established by
@@ -98,9 +100,9 @@ public class WSFederationClient {
         if(entityRole != null) {
            url = url + "&entityRole=" + entityRole;
         }
-        WebResource resource = client.resource(endpoint);
-        ClientResponse clr = resource.get(ClientResponse.class);
-        return clr.getEntity(String.class);
+        try (Response response = client.target(URI.create(endpoint)).request().get()) {
+            return response.readEntity(String.class);
+        }
 
     }
 

@@ -26,7 +26,7 @@ import org.testng.annotations.Test;
 import javax.security.auth.callback.Callback;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.HttpHeaders;
 import java.util.LinkedHashMap;
 
 import static org.mockito.ArgumentMatchers.any;

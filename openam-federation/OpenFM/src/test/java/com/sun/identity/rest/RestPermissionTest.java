@@ -25,6 +25,7 @@
  * $Id: RestPermissionTest.java,v 1.4 2009/12/11 09:24:43 veiming Exp $
  *
  * Portions Copyrighted 2014-2015 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.rest;
@@ -46,10 +47,6 @@ import com.sun.identity.idm.AMIdentity;
 import com.sun.identity.security.AdminTokenAction;
 import com.sun.identity.shared.Constants;
 import com.sun.identity.shared.encode.Hash;
-import com.sun.jersey.api.client.Client;
-import com.sun.jersey.api.client.UniformInterfaceException;
-import com.sun.jersey.api.client.WebResource;
-import com.sun.jersey.api.representation.Form;
 import java.net.URLEncoder;
 import java.security.AccessController;
 import java.util.Collections;
@@ -57,7 +54,12 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import javax.security.auth.Subject;
-import javax.ws.rs.core.Cookie;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.client.ClientBuilder;
+import jakarta.ws.rs.client.Entity;
+import jakarta.ws.rs.client.WebTarget;
+import jakarta.ws.rs.core.Cookie;
+import jakarta.ws.rs.core.Form;
 
 import org.forgerock.openam.entitlement.conditions.subject.AuthenticatedUsers;
 import org.json.JSONObject;
@@ -79,8 +81,8 @@ public class RestPermissionTest {
     private static final SSOToken adminToken = (SSOToken)
         AccessController.doPrivileged(AdminTokenAction.getInstance());
     private Subject adminSubject = SubjectUtils.createSuperAdminSubject();
-    private WebResource decisionClient;
-    private WebResource privilegeClient;
+    private WebTarget decisionClient;
+    private WebTarget privilegeClient;
     private String hashedTokenId;
     private String tokenIdHeader;
     private Cookie cookie;
@@ -95,10 +97,10 @@ public class RestPermissionTest {
         login();
         createPrivilege();
 
-        decisionClient = Client.create().resource(
+        decisionClient = ClientBuilder.newClient().target(
             SystemProperties.getServerInstanceName() +
             "/ws/1/entitlement/decision");
-        privilegeClient = Client.create().resource(
+        privilegeClient = ClientBuilder.newClient().target(
             SystemProperties.getServerInstanceName() +
             "/ws/1/entitlement/privilege");
     }
@@ -150,7 +152,7 @@ public class RestPermissionTest {
     public void negativeDecisionTest() throws Exception {
         try {
             decisionRestCall();
-        } catch (UniformInterfaceException ex) {
+        } catch (WebApplicationException ex) {
             if (ex.getResponse().getStatus() != 401) {
                 throw ex;
             }
@@ -168,7 +170,7 @@ public class RestPermissionTest {
     public void negativePrivilegeTest() throws Exception {
         try {
             getAndPutRestCall();
-        } catch (UniformInterfaceException ex) {
+        } catch (WebApplicationException ex) {
             if (ex.getResponse().getStatus() != 401) {
                 throw ex;
             }
@@ -186,6 +188,7 @@ public class RestPermissionTest {
         String result = privilegeClient
             .path(PRIVILEGE_NAME)
             .queryParam("subject", hashedTokenId)
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
             .get(String.class);
@@ -197,13 +200,14 @@ public class RestPermissionTest {
         privilege.setDescription("desciption1");
 
         Form form = new Form();
-        form.add("privilege.json", privilege.toMinimalJSONObject());
+        form.param("privilege.json", privilege.toMinimalJSONObject().toString());
         result = privilegeClient
             .path(PRIVILEGE_NAME)
             .queryParam("subject", hashedTokenId)
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
-            .put(String.class, form);
+            .put(Entity.form(form), String.class);
         JSONObject jo = new JSONObject(result);
         if (jo.optInt("statusCode") != 200) {
             throw new Exception("PrivilegeRestTest.getAndPutRestCall failed.");
@@ -225,13 +229,13 @@ public class RestPermissionTest {
     
     private void decisionRestCall() throws Exception {
         Form params = new Form();
-        params.add("subject", hashedTokenId);
-        params.add("resource", "http://www.example.com/index.html");
-        params.add("action", "GET");
-        params.add("realm", REALM);
+        params.param("subject", hashedTokenId);
+        params.param("resource", "http://www.example.com/index.html");
+        params.param("action", "GET");
+        params.param("realm", REALM);
 
-        decisionClient
-            .queryParams(params)
+        RestTestUtils.queryParams(decisionClient, params.asMap())
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
             .accept("text/plain")

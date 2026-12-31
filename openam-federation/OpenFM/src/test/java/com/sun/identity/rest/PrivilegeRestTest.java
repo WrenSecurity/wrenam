@@ -25,6 +25,7 @@
  * $Id: PrivilegeRestTest.java,v 1.5 2009/12/15 00:44:20 veiming Exp $
  *
  * Portions Copyrighted 2014-2015 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.rest;
@@ -40,16 +41,17 @@ import com.sun.identity.entitlement.rest.PrivilegeResource;
 import com.sun.identity.security.AdminTokenAction;
 import com.sun.identity.shared.Constants;
 import com.sun.identity.shared.encode.Hash;
-import com.sun.jersey.api.client.Client;
-import com.sun.jersey.api.client.UniformInterfaceException;
-import com.sun.jersey.api.client.WebResource;
-import com.sun.jersey.api.representation.Form;
 import java.net.URLEncoder;
 import java.security.AccessController;
 import java.util.HashMap;
 import java.util.Map;
 import javax.security.auth.Subject;
-import javax.ws.rs.core.Cookie;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.client.ClientBuilder;
+import jakarta.ws.rs.client.Entity;
+import jakarta.ws.rs.client.WebTarget;
+import jakarta.ws.rs.core.Cookie;
+import jakarta.ws.rs.core.Form;
 
 import org.forgerock.openam.entitlement.conditions.subject.AuthenticatedUsers;
 import org.json.JSONArray;
@@ -70,7 +72,7 @@ public class PrivilegeRestTest {
 
     private static final String RESOURCE_NAME =
         "http://www.PrivilegeRestTest.com";
-    private WebResource webClient;
+    private WebTarget webClient;
     private String tokenIdHeader;
     private String hashedTokenId;
     private Cookie cookie;
@@ -104,7 +106,7 @@ public class PrivilegeRestTest {
 
         cookie = new Cookie(SystemProperties.get(Constants.AM_COOKIE_NAME),
             cookieValue);
-        webClient = Client.create().resource(
+        webClient = ClientBuilder.newClient().target(
             SystemProperties.getServerInstanceName() +
             "/ws/1/entitlement/privilege");
     }
@@ -124,14 +126,14 @@ public class PrivilegeRestTest {
 
     private void noJSONStringInPost() throws Exception {
         Form form = new Form();
-        form.add("subject", hashedTokenId);
+        form.param("subject", hashedTokenId);
         try {
-            webClient.header(
+            webClient.request().header(
                 RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
                 .cookie(cookie)
-                .post(String.class, form);
-        } catch (UniformInterfaceException e) {
-            validateUniformInterfaceException(e, 9, "noJSONStringInPost");
+                .post(Entity.form(form), String.class);
+        } catch (WebApplicationException e) {
+            validateWebApplicationException(e, 9, "noJSONStringInPost");
         }
     }
     
@@ -141,16 +143,17 @@ public class PrivilegeRestTest {
             webClient
                 .path(PRIVILEGE_NAME)
                 .queryParam("subject", hashedTokenId)
+                .request()
                 .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
                 .cookie(cookie)
-                .put(String.class, form);
-        } catch (UniformInterfaceException e) {
-            validateUniformInterfaceException(e, 9, "noJSONStringInPut");
+                .put(Entity.form(form), String.class);
+        } catch (WebApplicationException e) {
+            validateWebApplicationException(e, 9, "noJSONStringInPut");
         }
     }
 
-    private void validateUniformInterfaceException(
-        UniformInterfaceException e,
+    private void validateWebApplicationException(
+        WebApplicationException e,
         int expectedStatusCode,
         String methodName
     ) throws Exception {
@@ -159,7 +162,7 @@ public class PrivilegeRestTest {
             throw new Exception(
                 "PrivilegeRestTest." + methodName + ": incorrect error code");
         }
-        String json = e.getResponse().getEntity(String.class);
+        String json = e.getResponse().readEntity(String.class);
         JSONObject jo = new JSONObject(json);
         if (jo.optInt("statusCode") != expectedStatusCode) {
             throw new Exception(
@@ -175,6 +178,7 @@ public class PrivilegeRestTest {
             .queryParam("filter",
                 Privilege.NAME_ATTRIBUTE + "=" + PRIVILEGE_NAME)
             .queryParam("subject", hashedTokenId)
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
             .get(String.class);
@@ -198,6 +202,7 @@ public class PrivilegeRestTest {
         String result = webClient
             .path(PRIVILEGE_NAME)
             .queryParam("subject", hashedTokenId)
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
             .get(String.class);
@@ -209,13 +214,14 @@ public class PrivilegeRestTest {
         privilege.setDescription("desciption1");
 
         Form form = new Form();
-        form.add("privilege.json", privilege.toMinimalJSONObject());
+        form.param("privilege.json", privilege.toMinimalJSONObject().toString());
         result = webClient
             .path(PRIVILEGE_NAME)
             .queryParam("subject", hashedTokenId)
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
-            .put(String.class, form);
+            .put(Entity.form(form), String.class);
         validateResult(result, 200, "OK"); //OK
     }
 
@@ -225,6 +231,7 @@ public class PrivilegeRestTest {
         String result = webClient
             .path(PRIVILEGE_NAME)
             .queryParam("subject", hashedTokenId)
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
             .get(String.class);
@@ -233,18 +240,20 @@ public class PrivilegeRestTest {
 
         result = webClient.path(PRIVILEGE_NAME)
             .queryParam("subject", hashedTokenId)
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
             .delete(String.class);
         validateResult(result, 200, "OK"); //OK
 
         Form form = new Form();
-        form.add("privilege.json", jsonStr);
-        form.add("subject", hashedTokenId);
+        form.param("privilege.json", jsonStr);
+        form.param("subject", hashedTokenId);
         result = webClient
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
-            .post(String.class, form);
+            .post(Entity.form(form), String.class);
         validateResult(result, 201, "Created");
     }
 

@@ -25,6 +25,7 @@
  * $Id: ListenerRestTest.java,v 1.4 2009/12/15 00:44:19 veiming Exp $
  *
  * Portions copyright 2014-2015 ForgeRock AS.
+ * Portions Copyright 2026 Wren Security.
  */
 
 package com.sun.identity.rest;
@@ -47,10 +48,6 @@ import com.sun.identity.security.AdminTokenAction;
 import com.sun.identity.shared.Constants;
 import com.sun.identity.unittest.UnittestLog;
 import com.sun.identity.shared.encode.Hash;
-import com.sun.jersey.api.client.Client;
-import com.sun.jersey.api.client.UniformInterfaceException;
-import com.sun.jersey.api.client.WebResource;
-import com.sun.jersey.api.representation.Form;
 import java.io.UnsupportedEncodingException;
 import java.net.MalformedURLException;
 import java.net.URL;
@@ -61,7 +58,12 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import javax.security.auth.Subject;
-import javax.ws.rs.core.Cookie;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.client.ClientBuilder;
+import jakarta.ws.rs.client.Entity;
+import jakarta.ws.rs.client.WebTarget;
+import jakarta.ws.rs.core.Cookie;
+import jakarta.ws.rs.core.Form;
 
 import org.forgerock.openam.entitlement.conditions.subject.AuthenticatedUsers;
 import org.json.JSONObject;
@@ -87,7 +89,7 @@ public class ListenerRestTest {
     private static final String PRIVILEGE_NAME = "ListenerRestTestPrivilege";
     private Subject adminSubject = SubjectUtils.createSuperAdminSubject();
     private static final String RESOURCE_NAME = "http://www.listenerresttest.com";
-    private WebResource listenerClient;
+    private WebTarget listenerClient;
     private String hashedTokenId;
     private String tokenIdHeader;
     private Cookie cookie;
@@ -127,7 +129,7 @@ public class ListenerRestTest {
             privilege.setSubject(sbj);
             pm.add(privilege);
 
-            listenerClient = Client.create().resource(
+            listenerClient = ClientBuilder.newClient().target(
                 SystemProperties.getServerInstanceName() +
                 "/ws/1/entitlement/listener");
 
@@ -156,22 +158,23 @@ public class ListenerRestTest {
 
     private void noURLInPost() throws Exception {
         Form form = new Form();
-        form.add("resources", RESOURCE_NAME + "/*");
-        form.add("subject", hashedTokenId);
+        form.param("resources", RESOURCE_NAME + "/*");
+        form.param("subject", hashedTokenId);
         try {
             listenerClient
+                .request()
                 .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
                 .cookie(cookie)
-                .post(String.class, form);
-        } catch (UniformInterfaceException e) {
-            validateUniformInterfaceException(e, 426, "noURLInPost");
+                .post(Entity.form(form), String.class);
+        } catch (WebApplicationException e) {
+            validateWebApplicationException(e, 426, "noURLInPost");
         }
     }
 
     private void noURLInGet() throws Exception {
         try {
             getListener("");
-        } catch (UniformInterfaceException e) {
+        } catch (WebApplicationException e) {
             int errorCode = e.getResponse().getStatus();
             if (errorCode != 405) {
                 throw new Exception(
@@ -184,9 +187,10 @@ public class ListenerRestTest {
         try {
            listenerClient.path("")
                .queryParam("subject", hashedTokenId)
+               .request()
                .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
                .cookie(cookie).delete(String.class);
-        } catch (UniformInterfaceException e) {
+        } catch (WebApplicationException e) {
             int errorCode = e.getResponse().getStatus();
             if (errorCode != 405) {
                 throw new Exception(
@@ -195,8 +199,8 @@ public class ListenerRestTest {
         }
     }
 
-    private void validateUniformInterfaceException(
-        UniformInterfaceException e,
+    private void validateWebApplicationException(
+        WebApplicationException e,
         int expectedStatusCode,
         String methodName
     ) throws Exception {
@@ -205,7 +209,7 @@ public class ListenerRestTest {
             throw new Exception(
                 "ListenerRestTest." + methodName + ": incorrect error code");
         }
-        String json = e.getResponse().getEntity(String.class);
+        String json = e.getResponse().readEntity(String.class);
         JSONObject jo = new JSONObject(json);
         if (jo.optInt("statusCode") != expectedStatusCode) {
             throw new Exception(
@@ -218,13 +222,14 @@ public class ListenerRestTest {
     @Test(dependsOnMethods={"negativeTest"})
     public void test() throws Exception {
         Form form = new Form();
-        form.add("resources", RESOURCE_NAME + "/*");
-        form.add("subject", hashedTokenId);
-        form.add("url", NOTIFICATION_URL);
+        form.param("resources", RESOURCE_NAME + "/*");
+        form.param("subject", hashedTokenId);
+        form.param("url", NOTIFICATION_URL);
         String result = listenerClient
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
-            .post(String.class, form);
+            .post(Entity.form(form), String.class);
         JSONObject jo = new JSONObject(result);
         if (!jo.getString("statusCode").equals(IdRepoErrorCode.ILLEGAL_ARGUMENTS)) {
             throw new Exception("ListenerRESTTest.test failed to add");
@@ -263,13 +268,14 @@ public class ListenerRestTest {
     @Test(dependsOnMethods = {"test"})
     public void testAddMoreResources() throws Exception {
         Form form = new Form();
-        form.add("resources", RESOURCE_NAME + "/a/*");
-        form.add("subject", hashedTokenId);
-        form.add("url", NOTIFICATION_URL);
+        form.param("resources", RESOURCE_NAME + "/a/*");
+        form.param("subject", hashedTokenId);
+        form.param("url", NOTIFICATION_URL);
         String result = listenerClient
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
-            .post(String.class, form);
+            .post(Entity.form(form), String.class);
         JSONObject jo = new JSONObject(result);
         if (!jo.getString("statusCode").equals(IdRepoErrorCode.ILLEGAL_ARGUMENTS)) {
             throw new Exception(
@@ -312,13 +318,14 @@ public class ListenerRestTest {
     @Test(dependsOnMethods = {"testAddMoreResources"})
     public void testAddDifferentApp() throws Exception {
         Form form = new Form();
-        form.add("application", "sunBank");
-        form.add("subject", hashedTokenId);
-        form.add("url", NOTIFICATION_URL);
+        form.param("application", "sunBank");
+        form.param("subject", hashedTokenId);
+        form.param("url", NOTIFICATION_URL);
         String result = listenerClient
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
-            .post(String.class, form);
+            .post(Entity.form(form), String.class);
         JSONObject jo = new JSONObject(result);
         if (!jo.getString("statusCode").equals(IdRepoErrorCode.ILLEGAL_ARGUMENTS)) {
             throw new Exception(
@@ -388,6 +395,7 @@ public class ListenerRestTest {
         String encodedURL = ESAPI.encoder().encodeForURL(url);
         String result = listenerClient.path(encodedURL)
             .queryParam("subject", adminHashedTokenId)
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, adminTokenIdHeader)
             .cookie(cookie)
             .get(String.class);
@@ -400,6 +408,7 @@ public class ListenerRestTest {
         String result = listenerClient
             .path(ENC_NOTIFICATION_URL)
             .queryParam("subject", hashedTokenId)
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, tokenIdHeader)
             .cookie(cookie)
             .delete(String.class);

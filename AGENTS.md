@@ -49,8 +49,9 @@ under `src/test/java` in the same package. Checkstyle runs in the build
 * Every source file starts with the CDDL header in the format of the Java Style Guide (section 3.1),
   referring to `legal/CDDLv1.1.txt`. New files get `Copyright [year] Wren Security. All rights
   reserved.`. When changing an existing file, add `Portions Copyright [year] Wren Security.` below
-  the other copyright lines, or extend the years of an existing one (`2017-2026`); never remove or
-  reformat the copyright lines of others.
+  the other copyright lines, or extend the years of an existing one (`2017-2026`). Purely mechanical
+  changes, such as import or package renames, do not need it. Never remove or reformat the copyright
+  lines of others.
 * Wire new components with Guice rather than new singletons: a class extending `AbstractModule`,
   annotated `@GuiceModule` and listed in `META-INF/services/com.google.inject.AbstractModule`
   (some older modules use `com.google.inject.Module`). Prefer constructor injection (an `@Inject`

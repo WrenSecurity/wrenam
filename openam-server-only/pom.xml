@@ -361,6 +361,47 @@
 
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+
+                <configuration>
+                    <!-- API classes are provided by the embedded Tomcat -->
+                    <classpathDependencyExcludes>
+                        <classpathDependencyExclude>jakarta.el:jakarta.el-api</classpathDependencyExclude>
+                        <classpathDependencyExclude>jakarta.servlet:jakarta.servlet-api</classpathDependencyExclude>
+                        <classpathDependencyExclude>jakarta.servlet.jsp:jakarta.servlet.jsp-api</classpathDependencyExclude>
+                        <classpathDependencyExclude>jakarta.websocket:jakarta.websocket-api</classpathDependencyExclude>
+                        <classpathDependencyExclude>jakarta.websocket:jakarta.websocket-client-api</classpathDependencyExclude>
+                    </classpathDependencyExcludes>
+
+                    <!-- Same module options as in the Dockerfile and catalina.sh -->
+                    <argLine>
+                        -Xmx1g
+                        --add-exports java.base/sun.security.tools.keytool=ALL-UNNAMED
+                        --add-exports java.management/sun.management=ALL-UNNAMED
+                        --add-exports java.xml/com.sun.org.apache.xerces.internal.dom=ALL-UNNAMED
+                        --add-opens java.base/java.io=ALL-UNNAMED
+                        --add-opens java.base/java.lang=ALL-UNNAMED
+                        --add-opens java.base/java.lang.reflect=ALL-UNNAMED
+                        --add-opens java.base/java.net=ALL-UNNAMED
+                        --add-opens java.base/java.util=ALL-UNNAMED
+                        --add-opens java.base/java.util.concurrent=ALL-UNNAMED
+                        --add-opens java.base/java.util.regex=ALL-UNNAMED
+                        --add-opens java.base/sun.nio.ch=ALL-UNNAMED
+                        --add-opens java.rmi/sun.rmi.transport=ALL-UNNAMED
+                        -Duser.home="${project.build.directory}/servlet-container-it/home"
+                        -Dcom.sun.identity.configuration.directory="${project.build.directory}/servlet-container-it/home/wrenam"
+                    </argLine>
+                    <redirectTestOutputToFile>true</redirectTestOutputToFile>
+
+                    <systemPropertyVariables>
+                        <test.war.file>${project.build.directory}/${project.build.finalName}.war</test.war.file>
+                        <test.tomcat.directory>${project.build.directory}/servlet-container-it/tomcat</test.tomcat.directory>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-javadoc-plugin</artifactId>
                 <configuration>
                     <skip>true</skip>
@@ -1015,6 +1056,24 @@
         <dependency>
             <groupId>jakarta.servlet.jsp</groupId>
             <artifactId>jakarta.servlet.jsp-api</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-jasper</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.apache.tomcat.embed</groupId>
+            <artifactId>tomcat-embed-websocket</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

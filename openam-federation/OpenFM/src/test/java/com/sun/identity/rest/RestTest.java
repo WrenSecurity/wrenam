@@ -25,6 +25,7 @@
  * $Id: RestTest.java,v 1.3 2009/11/24 23:08:35 veiming Exp $
  *
  * Portions Copyrighted 2014 ForgeRock AS
+ * Portions Copyright 2026 Wren Security.
  */
 
 /**
@@ -46,18 +47,18 @@ import com.sun.identity.entitlement.opensso.SubjectUtils;
 import com.sun.identity.entitlement.util.IdRepoUtils;
 import com.sun.identity.idm.AMIdentity;
 import com.sun.identity.unittest.UnittestLog;
-import com.sun.jersey.api.client.Client;
-import com.sun.jersey.api.client.WebResource;
-import com.sun.jersey.api.representation.Form;
 import com.sun.identity.shared.Constants;
 import com.sun.identity.shared.encode.Hash;
-import com.sun.jersey.api.client.UniformInterfaceException;
 import java.net.URLEncoder;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import javax.security.auth.Subject;
-import javax.ws.rs.core.Cookie;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.client.ClientBuilder;
+import jakarta.ws.rs.client.WebTarget;
+import jakarta.ws.rs.core.Cookie;
+import jakarta.ws.rs.core.Form;
 
 import org.forgerock.openam.entitlement.conditions.subject.AuthenticatedUsers;
 import org.json.JSONArray;
@@ -83,10 +84,10 @@ public class RestTest {
     private String userTokenIdHeader;
     private Cookie cookie;
     private String hashedUserTokenId;
-    private WebResource entitlementClient;
-    private WebResource entitlementsClient;
-    private WebResource decisionClient;
-    private WebResource decisionsClient;
+    private WebTarget entitlementClient;
+    private WebTarget entitlementsClient;
+    private WebTarget decisionClient;
+    private WebTarget decisionsClient;
 
     @BeforeClass
     public void setup() throws Exception {
@@ -128,13 +129,13 @@ public class RestTest {
                  cookieValue);
 
             String serverURL = SystemProperties.getServerInstanceName();
-            decisionClient = Client.create().resource(serverURL +
+            decisionClient = ClientBuilder.newClient().target(serverURL +
                 "/ws/1/entitlement/decision");
-            decisionsClient = Client.create().resource(serverURL +
+            decisionsClient = ClientBuilder.newClient().target(serverURL +
                 "/ws/1/entitlement/decisions");
-            entitlementClient = Client.create().resource(serverURL +
+            entitlementClient = ClientBuilder.newClient().target(serverURL +
                 "/ws/1/entitlement/entitlement");
-            entitlementsClient = Client.create().resource(serverURL +
+            entitlementsClient = ClientBuilder.newClient().target(serverURL +
                 "/ws/1/entitlement/entitlements");
         } catch (Exception e) {
             UnittestLog.logError("RestTest.setup() failed:", e);
@@ -153,14 +154,14 @@ public class RestTest {
     @Test
     public void getDecisionTest() throws Exception {
         Form params = new Form();
-        params.add("subject", hashedUserTokenId);
-        params.add("resource", RESOURCE_NAME + "/index.html");
-        params.add("action", "GET");
-        params.add("env", ATTR_NAME + "=" + ATTR_VAL);
-        params.add("realm", REALM);
+        params.param("subject", hashedUserTokenId);
+        params.param("resource", RESOURCE_NAME + "/index.html");
+        params.param("action", "GET");
+        params.param("env", ATTR_NAME + "=" + ATTR_VAL);
+        params.param("realm", REALM);
 
-        String decision = decisionClient
-            .queryParams(params)
+        String decision = RestTestUtils.queryParams(decisionClient, params.asMap())
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, userTokenIdHeader)
             .cookie(cookie)
             .accept("text/plain")
@@ -173,14 +174,14 @@ public class RestTest {
     @Test
     public void getDecisionsTest() throws Exception {
         Form params = new Form();
-        params.add("subject", hashedUserTokenId);
-        params.add("resources", RESOURCE_NAME + "/index.html");
-        params.add("action", "GET");
-        params.add("env", ATTR_NAME + "=" + ATTR_VAL);
-        params.add("realm", REALM);
+        params.param("subject", hashedUserTokenId);
+        params.param("resources", RESOURCE_NAME + "/index.html");
+        params.param("action", "GET");
+        params.param("env", ATTR_NAME + "=" + ATTR_VAL);
+        params.param("realm", REALM);
 
-        String json = decisionsClient
-            .queryParams(params)
+        String json = RestTestUtils.queryParams(decisionsClient, params.asMap())
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, userTokenIdHeader)
             .cookie(cookie)
             .accept("application/json")
@@ -215,14 +216,14 @@ public class RestTest {
     @Test
     public void getEntitlementTest() throws Exception {
         Form params = new Form();
-        params.add("subject", hashedUserTokenId);
-        params.add("resource", RESOURCE_NAME + "/index.html");
-        params.add("action", "GET");
-        params.add("env", ATTR_NAME + "=" + ATTR_VAL);
-        params.add("realm", REALM);
+        params.param("subject", hashedUserTokenId);
+        params.param("resource", RESOURCE_NAME + "/index.html");
+        params.param("action", "GET");
+        params.param("env", ATTR_NAME + "=" + ATTR_VAL);
+        params.param("realm", REALM);
 
-        String json = entitlementClient
-            .queryParams(params)
+        String json = RestTestUtils.queryParams(entitlementClient, params.asMap())
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, userTokenIdHeader)
             .cookie(cookie)
             .accept("application/json")
@@ -247,13 +248,13 @@ public class RestTest {
     @Test
     public void getEntitlementsTest() throws Exception {
         Form params = new Form();
-        params.add("subject", hashedUserTokenId);
-        params.add("resource", RESOURCE_NAME);
-        params.add("env", ATTR_NAME + "=" + ATTR_VAL);
-        params.add("realm", REALM);
+        params.param("subject", hashedUserTokenId);
+        params.param("resource", RESOURCE_NAME);
+        params.param("env", ATTR_NAME + "=" + ATTR_VAL);
+        params.param("realm", REALM);
 
-        String json = entitlementsClient
-            .queryParams(params)
+        String json = RestTestUtils.queryParams(entitlementsClient, params.asMap())
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, userTokenIdHeader)
             .cookie(cookie)
             .accept("application/json")
@@ -297,13 +298,13 @@ public class RestTest {
     @Test
     public void negativeTest() throws Exception {
         Form params = new Form();
-        params.add("subject", hashedUserTokenId);
-        params.add("resource", RESOURCE_NAME + "/index.html");
-        params.add("action", "GET");
-        params.add("realm", REALM);
+        params.param("subject", hashedUserTokenId);
+        params.param("resource", RESOURCE_NAME + "/index.html");
+        params.param("action", "GET");
+        params.param("realm", REALM);
 
-        String decision = decisionClient
-            .queryParams(params)
+        String decision = RestTestUtils.queryParams(decisionClient, params.asMap())
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, userTokenIdHeader)
             .cookie(cookie)
             .accept("text/plain")
@@ -312,8 +313,8 @@ public class RestTest {
             throw new Exception("RESTTest.negativeTest (/decision) failed");
         }
 
-        String json = entitlementClient
-            .queryParams(params)
+        String json = RestTestUtils.queryParams(entitlementClient, params.asMap())
+            .request()
             .header(RestServiceManager.SUBJECT_HEADER_NAME, userTokenIdHeader)
             .cookie(cookie)
             .accept("application/json")
@@ -351,27 +352,27 @@ public class RestTest {
     @Test
     public void missingResourceTest() throws Exception {
         Form params = new Form();
-        params.add("subject", hashedUserTokenId);
-        params.add("action", "GET");
-        params.add("env", ATTR_NAME + "=" + ATTR_VAL);
-        params.add("realm", REALM);
+        params.param("subject", hashedUserTokenId);
+        params.param("action", "GET");
+        params.param("env", ATTR_NAME + "=" + ATTR_VAL);
+        params.param("realm", REALM);
 
         try {
-            entitlementClient
-                .queryParams(params)
+            RestTestUtils.queryParams(entitlementClient, params.asMap())
+                .request()
                 .header(RestServiceManager.SUBJECT_HEADER_NAME, userTokenIdHeader)
                 .cookie(cookie)
                 .accept("application/json")
                 .get(String.class);
             throw new Exception(
                 "RESTTest.missingResourceTest: no exception thrown.");
-        } catch (UniformInterfaceException e) {
+        } catch (WebApplicationException e) {
             int errorCode = e.getResponse().getStatus();
             if (errorCode != 400) {
                 throw new Exception(
                     "RESTTest.missingResourceTest: incorrect error code");
             }
-            String json = e.getResponse().getEntity(String.class);
+            String json = e.getResponse().readEntity(String.class);
             JSONObject jo = new JSONObject(json);
             if (jo.optInt("statusCode") != 420) {
                 throw new Exception(
@@ -387,27 +388,27 @@ public class RestTest {
     @Test
     public void missingResourcesTest() throws Exception {
         Form params = new Form();
-        params.add("subject", hashedUserTokenId);
-        params.add("action", "GET");
-        params.add("env", ATTR_NAME + "=" + ATTR_VAL);
-        params.add("realm", REALM);
+        params.param("subject", hashedUserTokenId);
+        params.param("action", "GET");
+        params.param("env", ATTR_NAME + "=" + ATTR_VAL);
+        params.param("realm", REALM);
 
         try {
-            decisionsClient
-                .queryParams(params)
+            RestTestUtils.queryParams(decisionsClient, params.asMap())
+                .request()
                 .header(RestServiceManager.SUBJECT_HEADER_NAME, userTokenIdHeader)
                 .cookie(cookie)
                 .accept("application/json")
                 .get(String.class);
             throw new Exception(
                 "RESTTest.missingResourceTest: no exception thrown.");
-        } catch (UniformInterfaceException e) {
+        } catch (WebApplicationException e) {
             int errorCode = e.getResponse().getStatus();
             if (errorCode != 400) {
                 throw new Exception(
                     "RESTTest.missingResourceTest: incorrect error code");
             }
-            String json = e.getResponse().getEntity(String.class);
+            String json = e.getResponse().readEntity(String.class);
             JSONObject jo = new JSONObject(json);
             if (jo.optInt("statusCode") != 424) { 
                 throw new Exception(
@@ -423,21 +424,21 @@ public class RestTest {
     @Test
     public void missingActionTest() throws Exception {
         Form params = new Form();
-        params.add("subject", hashedUserTokenId);
-        params.add("resource", RESOURCE_NAME + "/index.html");
-        params.add("env", ATTR_NAME + "=" + ATTR_VAL);
-        params.add("realm", REALM);
+        params.param("subject", hashedUserTokenId);
+        params.param("resource", RESOURCE_NAME + "/index.html");
+        params.param("env", ATTR_NAME + "=" + ATTR_VAL);
+        params.param("realm", REALM);
 
         try {
-            decisionClient
-                .queryParams(params)
+            RestTestUtils.queryParams(decisionClient, params.asMap())
+                .request()
                 .header(RestServiceManager.SUBJECT_HEADER_NAME, userTokenIdHeader)
                 .cookie(cookie)
                 .accept("text/plain")
                 .get(String.class);
             throw new Exception(
                 "RESTTest.missingActionTest: no exception thrown.");
-        } catch (UniformInterfaceException e) {
+        } catch (WebApplicationException e) {
             int errorCode = e.getResponse().getStatus();
             if (errorCode != 400) {
                 throw new Exception(
